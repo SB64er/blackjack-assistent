@@ -33,6 +33,7 @@ import { KartenView } from './views/lz-karten-view.js';
 import { TableView } from './views/lz-table-view.js';
 import { StudyView } from './views/lz-study-view.js';
 import { BrainView } from './views/lz-brain-view.js';
+import { getYumeko } from './yumeko-agent/agent-core.js';
 
 const camera = new CameraService({
   fps: settings.get('camera.fps'),
@@ -60,6 +61,9 @@ const simulations = new SimulationStore({ db });
 // Ihr gespeichertes KI-Gedächtnis bleibt unangetastet, bis es in den Einstellungen
 // gesichert und danach ausdrücklich gelöscht wird.
 const legacyAi = new LegacyAiMemory({ db });
+// 0.12.0: Yumeko AI Agent (Phase 1). Genau EINE Instanz für alle Lernbereiche; sie startet
+// im Hintergrund (eigene IndexedDB "bjassist-yumeko") und blockiert den App-Start nicht.
+const yumeko = getYumeko();
 
 // Empfehlung des aktiven Profils für die Rundenprotokolle.
 recognition.advise = (cards, up, afterSplit) => {
@@ -81,7 +85,7 @@ recognition.on('round-end', ({ round }) => {
   }).catch((err) => console.warn('[archiv] Runde nicht gespeichert', err));
 });
 
-const ctx = { settings, camera, calibration, templates, recognition, test, display, updates, profiles, ui, navigate, archive, bankroll, simulations, legacyAi };
+const ctx = { settings, camera, calibration, templates, recognition, test, display, updates, profiles, ui, navigate, archive, bankroll, simulations, legacyAi, yumeko };
 
 const ROUTES = {
   haupt: MainView,

@@ -3,8 +3,8 @@
 // KI (bis 0.8.0) wird hier bewusst NICHT angezeigt.
 import { View } from './view-base.js';
 import { esc } from '../core/dom.js';
-import { lzHeader, emptyBox, bindActions } from './lz-common.js';
-import { brainState, brainStats, BRAIN_AREAS, NOT_READY_TEXT } from '../lernzentrum/bereiche.js';
+import { lzHeader, emptyBox, bindActions, followYumeko } from './lz-common.js';
+import { brainState, brainStats, BRAIN_AREAS, NOT_READY_TEXT, areaReady } from '../lernzentrum/bereiche.js';
 
 const SEARCH = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 const memo = { area: 'knowledge', entry: 0 };
@@ -17,12 +17,13 @@ export class BrainView extends View {
       else if (a === 'entry') memo.entry = Number(id);
       this.render();
     });
+    followYumeko(this);
     this.render();
   }
 
   render() {
-    const st = brainState();
-    const n = brainStats(st);
+    const st = brainState(this.ctx.yumeko);
+    const n = brainStats(st, this.ctx.yumeko);
     const area = BRAIN_AREAS.find((a) => a.id === memo.area) || BRAIN_AREAS[0];
     const list = st.entries[area.id] || [];
     const total = n.knowledge;
@@ -32,7 +33,7 @@ export class BrainView extends View {
       <div class="lz">
         ${lzHeader('brain', 'Brain', 'Yumekos Gedächtnis', `
           <label class="lzs-search">${SEARCH}<span class="sr-only">Wissen durchsuchen</span>
-            <input type="search" placeholder="Wissen durchsuchen …" ${total ? '' : `disabled title="${esc(NOT_READY_TEXT)}"`}>
+            <input type="search" placeholder="Wissen durchsuchen …" ${total && areaReady(this.ctx.yumeko, 'brain') ? '' : `disabled title="${esc(NOT_READY_TEXT)}"`}>
           </label>`)}
         <section class="lzs-statbar" aria-label="Brain Statistik">
           ${[['Gespeichertes Wissen', n.knowledge], ['Erfahrungen', n.experience], ['Strategien', n.strategies], ['Lernquellen', n.sources]]

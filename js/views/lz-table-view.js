@@ -3,8 +3,8 @@
 // keine simulierten KI-Entscheidungen. Daten kommen aus tableState().
 import { View } from './view-base.js';
 import { esc } from '../core/dom.js';
-import { lzHeader, segmented, bar, emptyBox, DASH } from './lz-common.js';
-import { tableState, YUMEKO_READY, NOT_READY_TEXT } from '../lernzentrum/bereiche.js';
+import { lzHeader, segmented, bar, emptyBox, DASH, offAttr, followYumeko } from './lz-common.js';
+import { tableState, areaReady, NOT_READY_TEXT } from '../lernzentrum/bereiche.js';
 import { percentText } from '../lernzentrum/lernzentrum.js';
 
 const PLAY = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>';
@@ -12,17 +12,19 @@ const PAUSE = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
 const STOP = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
 const CHEV = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
 
-const off = YUMEKO_READY ? '' : `disabled title="${esc(NOT_READY_TEXT)}"`;
 const show = (v) => (v == null || v === '' ? DASH : String(v));
 
 export class TableView extends View {
   mount() {
     this.el.className = 'screen screen-lz lzs lzs-table';
+    followYumeko(this);
     this.render();
   }
 
   render() {
-    const t = tableState();
+    const ready = areaReady(this.ctx.yumeko, 'table');
+    const off = offAttr(ready, NOT_READY_TEXT);
+    const t = tableState(this.ctx.yumeko);
     const s = t.stats;
     const slots = (cards, n) => (cards.length
       ? cards.map((c) => `<span class="lzs-tcard">${esc(c)}</span>`).join('')
@@ -67,7 +69,7 @@ export class TableView extends View {
                   <button type="button" class="lzs-ctrl" ${off}>${STOP}Stop</button>
                   <span class="lzs-run"><span class="lzs-dot" style="background:${runDot}"></span>${runText}</span>
                 </div>
-                <div class="lzs-tempo"><span class="lzs-muted">Tempo</span>${segmented(['1×', '5×', '20×', 'Max'].map((x) => ({ id: x, label: x })), null, 'speed', { label: 'Trainingsgeschwindigkeit', disabled: !YUMEKO_READY })}</div>
+                <div class="lzs-tempo"><span class="lzs-muted">Tempo</span>${segmented(['1×', '5×', '20×', 'Max'].map((x) => ({ id: x, label: x })), null, 'speed', { label: 'Trainingsgeschwindigkeit', disabled: !ready })}</div>
               </div>
               <div class="lzs-settings">
                 ${[['Anzahl Hände', t.settings.hands], ['Kartendecks', t.settings.decks], ['Startkapital', t.settings.capital], ['Regeln', t.settings.rules]]

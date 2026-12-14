@@ -2,8 +2,8 @@
 // Zeigt feste Blackjack-Regeln. Lernstände kommen aus kartenProgress() und sind vorerst 0.
 import { View } from './view-base.js';
 import { esc } from '../core/dom.js';
-import { lzHeader, segmented, cardFace, bar, bindActions, DASH } from './lz-common.js';
-import { KARTEN_TABS, LEVELS, kartenProgress, YUMEKO_READY, NOT_READY_TEXT } from '../lernzentrum/bereiche.js';
+import { lzHeader, segmented, cardFace, bar, bindActions, DASH, offAttr, followYumeko } from './lz-common.js';
+import { KARTEN_TABS, LEVELS, kartenProgress, areaReady, NOT_READY_TEXT } from '../lernzentrum/bereiche.js';
 import { RANKS, UPCARDS, DECK_OPTIONS, cardInfo, handGroups, handInfo, MATRIX_ROWS, HAND_TYPES, deckStats } from '../lernzentrum/karten-wissen.js';
 
 const BLUE = '#60A5FA';
@@ -19,6 +19,7 @@ export class KartenView extends View {
       const r = this.ctx.settings.get('rules') || {};
       memo.decks = DECK_OPTIONS.includes(r.decks) && !r.decksUnknown ? r.decks : 6;
     }
+    followYumeko(this);
     bindActions(this, (a, id) => {
       if (a === 'decks') memo.decks = Number(id);
       else if (a in memo) memo[a] = id;
@@ -28,7 +29,8 @@ export class KartenView extends View {
   }
 
   render() {
-    const p = kartenProgress();
+    const p = kartenProgress(this.ctx.yumeko);
+    this.ready = areaReady(this.ctx.yumeko, 'karten');
     const decks = memo.decks;
     const cur = KARTEN_TABS.find((t) => t.id === memo.tab) || KARTEN_TABS[0];
     const right = `<span class="lzs-muted">Kartendecks</span>${segmented(DECK_OPTIONS.map((n) => ({ id: String(n), label: String(n) })), String(decks), 'decks', { label: 'Anzahl Kartendecks', cls: 'lzs-seg--lg' })}`;
@@ -45,7 +47,7 @@ export class KartenView extends View {
             <div class="lzs-box lzs-progress">
               <span class="lzs-cap">LERNSTAND KARTEN</span>
               <span class="lzs-big-line"><span class="lzs-big">${p.total} %</span><span class="lzs-muted">gesamt</span></span>
-              <button type="button" class="lzs-btn" disabled title="${esc(NOT_READY_TEXT)}">Lernen starten</button>
+              <button type="button" class="lzs-btn" ${offAttr(this.ready, NOT_READY_TEXT)}>Lernen starten</button>
             </div>
           </nav>
           <main class="lzs-panel lzs-main">
@@ -75,7 +77,7 @@ export class KartenView extends View {
         ${fact('KARTE', sel.name, sel.kind)}
         ${fact('KARTENWERT', sel.value, sel.valueNote)}
         ${fact('IM KARTENSCHUH', `${sel.count}×`, `je ${decks}× ♠ ♥ ♦ ♣`)}
-        ${fact('LERNSTATUS', LEVEL_TEXT[lv], YUMEKO_READY ? '' : 'noch nicht gelernt', LEVEL_COLORS[lv] === '#4B5563' ? '#9AA3AE' : LEVEL_COLORS[lv])}
+        ${fact('LERNSTATUS', LEVEL_TEXT[lv], lv ? '' : 'noch nicht gelernt', LEVEL_COLORS[lv] === '#4B5563' ? '#9AA3AE' : LEVEL_COLORS[lv])}
       </div>`;
   }
 

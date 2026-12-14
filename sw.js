@@ -9,7 +9,7 @@
 // - Eine neue Version wartet, bis der Benutzer "Aktualisieren" tippt
 //   (kein Neuladen mitten in einer Runde). Erstinstallation übernimmt sofort.
 // - Gelöscht werden nur alte Caches dieser App.
-const VERSION = 'bj-assistent-v0.11.0';
+const VERSION = 'bj-assistent-v0.12.0';
 const PREFIX = 'bj-assistent-';
 const NAV_TIMEOUT_MS = 3000;
 
@@ -51,6 +51,19 @@ const ASSETS = [
   './js/views/lz-table-view.js',
   './js/views/lz-study-view.js',
   './js/views/lz-brain-view.js',
+  './js/yumeko-agent/identity.js',
+  './js/yumeko-agent/storage.js',
+  './js/yumeko-agent/memory.js',
+  './js/yumeko-agent/state-manager.js',
+  './js/yumeko-agent/activity-log.js',
+  './js/yumeko-agent/task-manager.js',
+  './js/yumeko-agent/learning-interface.js',
+  './js/yumeko-agent/strategy-storage.js',
+  './js/yumeko-agent/worker-jobs.js',
+  './js/yumeko-agent/worker.js',
+  './js/yumeko-agent/worker-bridge.js',
+  './js/yumeko-agent/agent-core.js',
+  './js/yumeko-agent/index.js',
   './js/archive/insights.js',
   './js/strategy/exact.js',
   './js/strategy/table-rules.js',

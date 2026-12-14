@@ -69,7 +69,7 @@ try {
     check(`${name}: Kamera-Ansicht ohne Überlauf`, !(await overflow(page)));
     await page.click('[data-nav="haupt"]');
     await page.click('[data-nav="einstellungen"]');
-    check(`${name}: Version 0.11.0 angezeigt`, (await page.textContent('.footnote')).includes('0.11.0'));
+    check(`${name}: Version 0.12.0 angezeigt`, (await page.textContent('.footnote')).includes('0.12.0'));
     check(`${name}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -150,7 +150,7 @@ try {
     check('Service Worker: übernimmt beim ersten Start', controlled);
     const offlineVersion = await page.waitForFunction(() => window.__bj.updates.offlineVersion, null, { timeout: 5000 })
       .then((h) => h.jsonValue()).catch(() => null);
-    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.11.0', String(offlineVersion));
+    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.12.0', String(offlineVersion));
     await ctx.setOffline(true);
     await page.reload();
     const ok = await page.waitForSelector('.screen-main', { timeout: 5000 }).then(() => true).catch(() => false);
@@ -573,18 +573,32 @@ try {
     if (name === 'iPad quer') await shot('lz-dialog.png');
     await page.click('.lz-dialog [data-lz="close"]');
     check(`${label}: Fenster schliesst`, !(await page.$('.lz-dialog')));
-    await page.click('.lz-activate');
-    const on = await page.evaluate(() => ({ id: window.__bj.profiles.activeId, saved: JSON.parse(localStorage.getItem('bjassist.strategyProfiles')).activeId }));
-    check(`${label}: Aktivieren schaltet Yumeko-Profil in den Strategieprofilen ein`, on.id === 'yumeko-ai' && on.saved === 'yumeko-ai', JSON.stringify(on));
-    check(`${label}: Knopf und Status zeigen aktiv`, /Yumeko Profil aktiv/.test(await page.textContent('.lz-activate')) && (name.startsWith('iPhone') || /Profil aktiv/.test(await page.textContent('.lz-status'))));
-    if (name === 'iPad quer') await shot('lz-aktiv.png');
+    // 0.12.0 (Yumeko Phase 1): Agent-Status Idle, Anfangswerte, Aktivieren gesperrt ohne überprüftes Strategieprofil.
+    await page.waitForFunction(() => window.__bj.yumeko.ready);
+    check(`${label}: Agent-Status Idle`, name.startsWith('iPhone') || /Idle/.test(await page.textContent('.lz-status')));
+    check(`${label}: Strategie keine`, /Strategie: keine/.test(await page.textContent('.lz-profile')));
+    check(`${label}: Aktivieren deaktiviert (kein überprüftes Strategieprofil)`, await page.$eval('.lz-activate', (b) => b.disabled && /Yumeko Profil aktivieren/.test(b.textContent)));
+    await page.click('.lz-activate', { force: true });
+    check(`${label}: gesperrter Knopf ändert nichts`, await page.evaluate(() => window.__bj.profiles.activeId) === 'standard');
+    await page.click('.lz-profile');
+    await page.waitForSelector('.lz-dialog');
+    const facts = await page.$$eval('.lz-facts div', (els) => Object.fromEntries(els.map((e) => [e.querySelector('dt').textContent, e.querySelector('dd').textContent])));
+    const want = { Status: 'Idle', 'Agent-Version': '0.0.1', 'Erlernte Karten': '0', 'Erlernte Spielsituationen': '0', 'Verarbeitete Lernquellen': '0', 'Gespeicherte Erkenntnisse': '0', 'Gespeichertes Wissen': '0', Lernfortschritt: '0 %', Strategieprofile: '0', 'Aktive Strategie': 'keine', 'Profil aktiviert': 'nein' };
+    const bad = Object.entries(want).filter(([k, v]) => facts[k] !== v);
+    check(`${label}: Profil zeigt Anfangswerte`, bad.length === 0, JSON.stringify(bad));
+    if (name === 'iPad quer') await shot('lz-profil-werte.png');
+    await page.click('.lz-dialog [data-lz="close"]');
+    // Früher (0.10/0.11) eingeschaltetes Yumeko-Profil kann weiterhin ausgeschaltet werden.
+    await page.evaluate(() => window.__bj.profiles.activateYumeko());
     await page.click('[data-nav="haupt"]');
     await page.waitForSelector('.screen-main');
     check(`${label}: Hauptbildschirm zeigt Profil Yumeko`, /Yumeko/.test(await page.textContent('.screen-main')));
     await page.click('[data-nav="lernzentrum"]');
     await page.waitForSelector('.screen-lz');
+    check(`${label}: aktives Altprofil -> Ausschalten möglich`, await page.$eval('.lz-activate', (b) => !b.disabled && /Yumeko Profil aktiv/.test(b.textContent)));
     await page.click('.lz-activate');
     check(`${label}: Ausschalten -> wieder Standardstrategie`, await page.evaluate(() => window.__bj.profiles.activeId) === 'standard');
+    check(`${label}: danach wieder gesperrt`, await page.$eval('.lz-activate', (b) => b.disabled));
     check(`${label}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -664,6 +678,55 @@ try {
       await page.waitForSelector('.lz-tiles');
     }
     check(`${label}: Archiv unverändert`, await page.evaluate(() => window.__bj.archive.rounds.length) === roundsBefore);
+    check(`${label}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // 17) 0.12.0: Yumeko Agent Core – eine Instanz, IndexedDB, Neustart, Worker, Lernbereiche
+  {
+    const label = 'Yumeko Agent';
+    const { ctx, page, errors } = await newPage(SIZES['iPad quer']);
+    await page.goto(BASE);
+    await page.waitForSelector('.screen-main');
+    await page.waitForFunction(() => window.__bj.yumeko.ready);
+    const s1 = await page.evaluate(() => { const y = window.__bj.yumeko; return { id: y.instanceId, snap: y.snapshot, starts: y.agentMeta.starts }; });
+    check(`${label}: startet als Idle mit leerem Gedächtnis`, s1.snap.state.state === 'idle' && s1.snap.counts.knowledge === 0 && s1.snap.strategyProfiles === undefined && s1.snap.counts.strategyProfiles === 0);
+    check(`${label}: Gedächtnis in IndexedDB`, s1.snap.storage === 'indexeddb', s1.snap.storage);
+    const dbs = await page.evaluate(async () => (await indexedDB.databases()).map((d) => `${d.name}@${d.version}`).sort());
+    check(`${label}: eigene Datenbank bjassist-yumeko, App-Datenbank unverändert (v3)`, dbs.includes('bjassist-yumeko@1') && dbs.includes('bjassist@3'), dbs.join());
+    // Gleiche Instanz in allen Lernbereichen
+    const ids = [];
+    for (const id of ['karten', 'table', 'study', 'brain']) {
+      if (!(await page.$('.lz-tiles'))) await page.click('[data-nav="lernzentrum"]');
+      await page.waitForSelector('.lz-tiles');
+      await page.click(`.lz-tile[data-id="${id}"]`);
+      await page.waitForSelector(`.lzs-${id}`);
+      ids.push(await page.evaluate(() => window.__bj.yumeko.instanceId));
+      await page.click('.lzs [data-nav="lernzentrum"]');
+    }
+    check(`${label}: alle Lernbereiche nutzen dieselbe Instanz`, ids.every((x) => x === s1.id), ids.join());
+    check(`${label}: Worker-Selbsttest`, (await page.evaluate(() => window.__bj.yumeko.selfCheck())).worker === 'worker');
+    // Testeintrag + Zustand "learning" speichern, dann Neustart
+    await page.evaluate(async () => {
+      const y = window.__bj.yumeko;
+      await y.memory.add('rule', { content: { text: 'Browser-Test' }, origin: { type: 'system', note: 'Test' }, id: 'browser-test' });
+      await y.backend.put('meta', { id: 'state', state: 'learning', taskId: 'x' });
+    });
+    await page.reload();
+    await page.waitForSelector('.screen-main');
+    await page.waitForFunction(() => window.__bj.yumeko.ready);
+    const s2 = await page.evaluate(async () => { const y = window.__bj.yumeko; return { snap: y.snapshot, starts: y.agentMeta.starts, rec: await y.memory.get('rule', 'browser-test'), created: (await y.log.recent(100)).filter((e) => e.type === 'agent.created').length }; });
+    check(`${label}: Wissen nach Neustart wiederhergestellt`, s2.rec && s2.rec.content.text === 'Browser-Test' && s2.snap.counts.knowledge === 1);
+    check(`${label}: Startdatum bleibt, Start gezählt`, s2.snap.identity.createdAt === s1.snap.identity.createdAt && s2.starts === s1.starts + 1);
+    check(`${label}: gültiger Zustand nach Neustart (Idle statt Learning)`, s2.snap.state.state === 'idle');
+    check(`${label}: nur einmal erstellt`, s2.created === 1);
+    await page.click('[data-nav="lernzentrum"]');
+    await page.click('.lz-tile[data-id="brain"]');
+    await page.waitForSelector('.lzs-brain');
+    await page.click('.lzs-area[data-id="rules"]');
+    check(`${label}: Brain zeigt echten Gedächtnis-Eintrag`, /Browser-Test/.test(await page.textContent('[aria-label="Wissenseinträge"]')));
+    await page.evaluate(async () => { await window.__bj.yumeko.memory.remove('rule', 'browser-test'); await window.__bj.yumeko.refresh(); });
+    check(`${label}: Brain wieder leer`, /Noch kein Wissen gespeichert/.test(await page.textContent('[aria-label="Wissenseinträge"]')));
     check(`${label}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
