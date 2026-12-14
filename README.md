@@ -584,6 +584,12 @@ bestehenden Brain (IndexedDB `bjassist-yumeko`, Agent Core aus Phase 1). Agent-V
 - Tests: `tests/phase13.test.mjs` (unabhängige Sollwerte, u. a. veröffentlichte Dealer-Tabelle), Browser-Test Abschnitt 18.
 - Sicherung vor Phase 2: Branch `sicherung/v0.12.0` und ZIP im Projektordner `sicherung/`.
 
+## Version 0.15.2 – AI Table bis 1'000'000 Runden
+
+- Die Auswahl „Anzahl Runden“ im AI Table hat neu zusätzlich 250'000, 500'000 und 1'000'000 (bisherige Stufen 100 bis 100'000 bleiben). Antippen läuft wie bisher durch alle Stufen.
+- Das Training läuft auch bei grossen Rundenzahlen in Paketen im Web Worker (Tempo „Max“: 500 Runden je Paket) mit Zwischenstand nach jedem Paket – die Oberfläche bleibt bedienbar, Pause/Stop und Fortsetzen nach Neustart funktionieren wie bisher.
+- Gespeicherte Daten (Brain, Statistiken, Einstellungen) bleiben unverändert. Tests: `tests/phase17.test.mjs`, Browser-Test prüft die Auswahl auf iPad und iPhone.
+
 ## Version 0.15.1 – Kompakte Statistikzahlen
 
 - Lernzentrum (Hand, Wins, Lose, Bust, Gleichstand) und AI-Table-Statistik zeigen grosse Zahlen kompakt: unter 1'000 vollständig, danach K, Mio, Mrd, Bio mit höchstens einer Nachkommastelle (z. B. 1.5K, 2.5 Mio). Rundungsgrenzen springen in die nächste Einheit (999'950 → 1 Mio).
