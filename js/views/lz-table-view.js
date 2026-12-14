@@ -7,6 +7,7 @@ import { esc, ICONS } from '../core/dom.js';
 import { lzHeader, segmented, bar, emptyBox, DASH, offAttr, followYumeko, bindActions } from './lz-common.js';
 import { tableState, areaReady, NOT_READY_TEXT, TABLE_SPEEDS } from '../lernzentrum/bereiche.js';
 import { percentText } from '../lernzentrum/lernzentrum.js';
+import { compactNumberHtml } from '../core/number-format.js';
 
 const PLAY = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>';
 const PAUSE = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
@@ -113,7 +114,7 @@ export class TableView extends View {
           <div class="lzs-col lzs-side-wide">
             <section class="lzs-panel lzs-stack14" aria-label="Statistik">
               <span class="lzs-cap">STATISTIK</span>
-              <div class="lzs-stat6" data-slot="table-stats">${stats.map(([l, v, c]) => `<div class="lzs-stack2"><span class="lzs-muted lzs-small">${l}</span><span class="lzs-num" style="color:${c}">${esc(typeof v === 'number' ? v.toLocaleString('de-CH') : v)}</span></div>`).join('')}</div>
+              <div class="lzs-stat6" data-slot="table-stats">${stats.map(([l, v, c]) => `<div class="lzs-stack2"><span class="lzs-muted lzs-small">${l}</span>${typeof v === 'number' ? compactNumberHtml(v, { key: `table-${l}`, className: 'lzs-num', style: `color:${c}`, label: l }) : `<span class="lzs-num" style="color:${c}">${esc(v)}</span>`}</div>`).join('')}</div>
               <div class="lzs-spark-wrap">
                 <span class="lzs-spark-head"><span>Sim-Geld-Entwicklung</span><span>${t.bankroll.length ? `${Math.round(t.bankroll[0]).toLocaleString('de-CH')} → <b>${Math.round(t.bankroll[t.bankroll.length - 1]).toLocaleString('de-CH')}</b>` : `${DASH} → ${DASH}`}</span></span>
                 ${sparkline(t.bankroll)}

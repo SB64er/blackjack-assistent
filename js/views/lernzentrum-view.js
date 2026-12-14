@@ -9,6 +9,7 @@
 import { View } from './view-base.js';
 import { ICONS, esc } from '../core/dom.js';
 import { DASH } from './lz-common.js';
+import { compactNumberHtml } from '../core/number-format.js';
 import { AREAS, PROFILE_PANEL, yumekoStats, percentText, toggleYumekoProfile } from '../lernzentrum/lernzentrum.js';
 import { SUBPAGES, kartenProgress, formatLearnTime } from '../lernzentrum/bereiche.js';
 import { emptySnapshot } from '../yumeko-agent/agent-core.js';
@@ -148,7 +149,7 @@ export class LernzentrumView extends View {
           ${stats.map((x) => `
             <div class="lz-stat">
               <span class="lz-stat-label"><span class="lz-stat-dot" style="background:${x.color}"></span>${esc(x.label)}</span>
-              <span class="lz-stat-line"><span class="lz-stat-value">${esc(x.value)}</span><span class="lz-stat-sub">${esc(x.sub)}</span></span>
+              <span class="lz-stat-line">${compactNumberHtml(x.value, { key: `lz-${x.label}`, className: 'lz-stat-value', label: x.label })}<span class="lz-stat-sub">${esc(x.sub)}</span></span>
             </div>`).join('')}
         </section>
 

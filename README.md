@@ -584,6 +584,12 @@ bestehenden Brain (IndexedDB `bjassist-yumeko`, Agent Core aus Phase 1). Agent-V
 - Tests: `tests/phase13.test.mjs` (unabhängige Sollwerte, u. a. veröffentlichte Dealer-Tabelle), Browser-Test Abschnitt 18.
 - Sicherung vor Phase 2: Branch `sicherung/v0.12.0` und ZIP im Projektordner `sicherung/`.
 
+## Version 0.15.1 – Kompakte Statistikzahlen
+
+- Lernzentrum (Hand, Wins, Lose, Bust, Gleichstand) und AI-Table-Statistik zeigen grosse Zahlen kompakt: unter 1'000 vollständig, danach K, Mio, Mrd, Bio mit höchstens einer Nachkommastelle (z. B. 1.5K, 2.5 Mio). Rundungsgrenzen springen in die nächste Einheit (999'950 → 1 Mio).
+- Antippen eines Werts zeigt die exakte Zahl, erneutes Antippen wieder die kurze Form.
+- Zentrale Funktion `js/core/number-format.js` (`formatCompact`, `formatExact`, `compactNumberHtml`). Nur Darstellung: gespeicherte Werte, Berechnungen und Lernen unverändert.
+
 ## Version 0.15.0 – Yumeko Phasen 4–9 (Agent-Version 1.0.0)
 
 Yumeko lernt am **AI Table** aus eigener Erfahrung, verwaltet ihr Wissen im **Brain**, entwickelt daraus

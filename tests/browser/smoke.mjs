@@ -69,7 +69,7 @@ try {
     check(`${name}: Kamera-Ansicht ohne Überlauf`, !(await overflow(page)));
     await page.click('[data-nav="haupt"]');
     await page.click('[data-nav="einstellungen"]');
-    check(`${name}: Version 0.15.0 angezeigt`, (await page.textContent('.footnote')).includes('0.15.0'));
+    check(`${name}: Version 0.15.1 angezeigt`, (await page.textContent('.footnote')).includes('0.15.1'));
     check(`${name}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -150,7 +150,7 @@ try {
     check('Service Worker: übernimmt beim ersten Start', controlled);
     const offlineVersion = await page.waitForFunction(() => window.__bj.updates.offlineVersion, null, { timeout: 5000 })
       .then((h) => h.jsonValue()).catch(() => null);
-    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.15.0', String(offlineVersion));
+    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.15.1', String(offlineVersion));
     await ctx.setOffline(true);
     await page.reload();
     const ok = await page.waitForSelector('.screen-main', { timeout: 5000 }).then(() => true).catch(() => false);
@@ -987,10 +987,31 @@ try {
     check(`${label}: AI Table zeigt Ergebnisse`, await page.evaluate(() => /\d/.test(document.querySelector('[data-slot="table-stats"]').textContent)));
     check(`${label}: AI Table passt (iPad quer)`, await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1 && document.documentElement.scrollWidth <= window.innerWidth + 1));
     await shot('ai-table-trainiert-iPad-quer.png');
+    // 0.15.1: kompakte Statistikzahlen, Antippen zeigt den exakten Wert (nur Darstellung)
+    const fmt = await page.evaluate(async (t) => { const m = await import('./js/core/number-format.js'); return { c: m.formatCompact(t.hands), e: m.formatExact(t.hands) }; }, tot);
+    const handsCell = '[data-slot="table-stats"] [data-num-key="table-Hände"]';
+    check(`${label}: AI Table Hände kompakt (${fmt.c})`, (await page.textContent(handsCell)) === fmt.c, await page.textContent(handsCell));
+    await page.click(handsCell);
+    check(`${label}: Antippen zeigt exakte Zahl (${fmt.e})`, (await page.textContent(handsCell)) === fmt.e && (await page.getAttribute(handsCell, 'aria-pressed')) === 'true');
+    await page.evaluate(() => window.__bj.yumeko.aiTable.emit('change'));
+    await page.waitForTimeout(100);
+    check(`${label}: exakte Zahl bleibt nach Neuzeichnen`, (await page.textContent(handsCell)) === fmt.e);
+    check(`${label}: exakte Zahl passt in die Zelle`, await page.evaluate((sel) => { const el = document.querySelector(sel); return el.scrollWidth <= el.clientWidth + 1; }, handsCell));
+    await shot('ai-table-exakt-iPad-quer.png');
+    await page.click(handsCell);
+    check(`${label}: erneutes Antippen zeigt wieder kompakt`, (await page.textContent(handsCell)) === fmt.c);
+    check(`${label}: gespeicherte Werte unverändert exakt`, JSON.stringify(await page.evaluate(() => window.__bj.yumeko.aiTable.meta.totals)) === JSON.stringify(tot));
     check(`${label}: Spielarchiv und Echtgeld unverändert`, await page.evaluate(() => window.__bj.archive.rounds.length) === roundsBefore
       && await page.evaluate(() => JSON.stringify(window.__bj.bankroll ? (window.__bj.bankroll.entries || window.__bj.bankroll.ledger || null) : null)) === moneyBefore);
     // Brain: Suche und Verbindungen
     await page.click('.lzs [data-nav="lernzentrum"]');
+    await page.waitForSelector('.lz-stats [data-num-key]');
+    const lzHands = await page.textContent('.lz-stats .lz-stat:first-child .lz-stat-value');
+    check(`${label}: Lernzentrum Hand kompakt (${lzHands})`, /^\d+(\.\d)?(K| Mio| Mrd| Bio)$/.test(lzHands), lzHands);
+    await page.click('.lz-stats .lz-stat:first-child .lz-stat-value');
+    check(`${label}: Lernzentrum Antippen zeigt exakte Zahl`, /^\d{1,3}(['’]\d{3})+$/.test(await page.textContent('.lz-stats .lz-stat:first-child .lz-stat-value')));
+    check(`${label}: Lernzentrum passt (iPad quer)`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await shot('lz-statistik-exakt-iPad-quer.png');
     await page.click('.lz-tile[data-id="brain"]');
     await page.waitForSelector('.lzs-brain');
     await page.fill('input[name="brain-q"]', 'gegen 10');
