@@ -425,6 +425,12 @@ export function makePolicy(spec, rng) {
     return { action: a, explore: false, source: b ? 'belief' : 'estimate', reason: `Eigene Erfahrung: ${ACTION_DE[a]} ${fmt(mean(st[a]))} je Einsatz (n=${N(st[a])})${alts.length ? ` · ${alts.join(' · ')}` : ''}.` };
   };
 
+  // Ohne jede Erfahrung in einer Situation: zufällige Wahl (Teil der aktuellen Spielweise, kein Regelwerk).
+  const unknown = (obs) => {
+    const a = obs.legal[rng.int(obs.legal.length)];
+    return { action: a, explore: false, source: 'random', reason: `Noch keine Erfahrung in dieser Situation – zufällige Wahl: ${ACTION_DE[a]}.` };
+  };
+
   if (spec.kind === 'table') {
     const dec = spec.decisions || {};
     return (obs) => {
@@ -437,12 +443,6 @@ export function makePolicy(spec, rng) {
       return unknown(obs);
     };
   }
-
-  // Ohne jede Erfahrung in einer Situation: zufällige Wahl (Teil der aktuellen Spielweise, kein Regelwerk).
-  const unknown = (obs) => {
-    const a = obs.legal[rng.int(obs.legal.length)];
-    return { action: a, explore: false, source: 'random', reason: `Noch keine Erfahrung in dieser Situation – zufällige Wahl: ${ACTION_DE[a]}.` };
-  };
 
   return (obs) => {
     const st = cells[obs.cell] || {};

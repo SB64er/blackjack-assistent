@@ -421,16 +421,17 @@ test('Sprachmodell (optional): ohne Modell alles lokal; Antworten streng geprüf
 
 // ---------- Integration in die App ----------
 
-test('App: Study-Lernen am selben Agent angemeldet, Version 0.14.0, Offline-Dateien', () => {
+test('App: Study-Lernen am selben Agent angemeldet, Version 0.15.0, Offline-Dateien', () => {
   const app = read('js/app.js');
-  assert.match(app, /installStudyLearning\(yumeko\)/);
+  assert.match(app, /installYumekoSystem\(yumeko\)/); // ab 0.15.0
+  assert.match(read('js/yumeko-agent/system.js'), /installStudyLearning\(agent[,)]/);
   assert.equal((app.match(/getYumeko\(\)/g) || []).length, 1, 'genau eine Yumeko-Instanz');
   const sw = read('sw.js');
   for (const f of ['study-model', 'text-analysis', 'knowledge-extractor', 'study-verifier', 'extractors', 'youtube', 'local-llm', 'study-learning']) assert.ok(sw.includes(`'./js/yumeko-agent/study/${f}.js'`), f);
-  assert.match(sw, /bj-assistent-v0\.14\.0/);
+  assert.match(sw, /bj-assistent-v0\.15\.0/);
   assert.match(sw, /\/vendor\//, 'PDF-Leser wird offline gespeichert');
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.14\.0/);
-  assert.match(read('package.json'), /"version": "0\.14\.0"/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.0/);
+  assert.match(read('package.json'), /"version": "0\.15\.0"/);
   assert.match(read('vendor/pdfjs/LICENSE'), /Apache License/);
   assert.match(read('js/yumeko-agent/worker-jobs.js'), /'study\.analyze'/);
   // keine kostenpflichtigen Dienste / API-Keys

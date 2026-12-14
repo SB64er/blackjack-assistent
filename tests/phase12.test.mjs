@@ -32,11 +32,11 @@ const origin = { type: 'system', note: 'Test' };
 
 // ---------- Identität und Initialisierung ----------
 
-test('Identität: Yumeko, AI Agent, Version 0.3.0 (ab Phase 3), Blackjack, keine API, 0 CHF', () => {
+test('Identität: Yumeko, AI Agent, Version 1.0.0 (ab Phase 4–9), Blackjack, keine API, 0 CHF', () => {
   assert.equal(IDENTITY.name, 'Yumeko');
   assert.equal(IDENTITY.type, 'AI Agent');
-  assert.equal(IDENTITY.version, '0.3.0');
-  assert.equal(AGENT_VERSION, '0.3.0');
+  assert.equal(IDENTITY.version, '1.0.0');
+  assert.equal(AGENT_VERSION, '1.0.0');
   assert.equal(IDENTITY.specialization, 'Blackjack');
   assert.equal(IDENTITY.externalApi, null);
   assert.equal(IDENTITY.apiCostsChf, 0);
@@ -438,7 +438,7 @@ test('Lernzentrum: "Yumeko Profil aktivieren" ohne überprüftes Profil gesperrt
   // Die Ansicht braucht ein DOM; ohne DOM wird die Logik direkt aus dem Quelltext geprüft.
   const src = read('js/views/lernzentrum-view.js');
   assert.match(src, /export function canToggle/);
-  assert.match(src, /if \(profiles\.yumekoActive\) return true;/);
+  assert.match(src, /if \(profiles\.yumekoActive\) return !profiles\.readOnly;/);
   assert.match(src, /yumeko\.snapshot\.canActivate/);
   if (canToggle) {
     const a = freshAgent();
@@ -449,8 +449,8 @@ test('Lernzentrum: "Yumeko Profil aktivieren" ohne überprüftes Profil gesperrt
   }
 });
 
-test('Version überall gleich (ab 0.14.0)', () => {
-  assert.match(read('sw.js'), /bj-assistent-v0\.14\.0/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.14\.0/);
-  assert.match(read('package.json'), /"version": "0\.14\.0"/);
+test('Version überall gleich (ab 0.15.0)', () => {
+  assert.match(read('sw.js'), /bj-assistent-v0\.15\.0/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.0/);
+  assert.match(read('package.json'), /"version": "0\.15\.0"/);
 });

@@ -6,6 +6,7 @@ import { RecognitionReason } from '../recognition/recognition-service.js';
 import { downloadJson, fmtDateTime } from './archive-view.js';
 import { STORE_LABEL, LEGACY_STORES } from '../core/legacy-ai.js';
 import { testConnection, mixedContentBlocked } from '../yumeko-agent/study/local-llm.js';
+import { exportBrain, importBrain } from '../yumeko-agent/brain/backup.js';
 import { DECK_CHOICES, deckChoice, deckChoicePatch, deckChoiceText, ruleKnowledge } from '../strategy/table-rules.js';
 
 const BLOCKER_TEXT = {
@@ -96,6 +97,63 @@ export class SettingsView extends View {
         </section>`;
   }
 
+  // 0.15.0: Yumekos Gedächtnis (Brain) sichern und wiederherstellen. Wiederherstellen führt nur
+  // zusammen (nie löschen); danach startet die App neu, damit alle Lernbereiche den Stand neu laden.
+  async _onBrain(a) {
+    const y = this.ctx.yumeko;
+    if (!y) return;
+    try {
+      if (a === 'brain-export') {
+        this._brainNotice = { tone: 'idle', text: 'Sicherung wird erstellt …' };
+        this.render();
+        const data = await exportBrain(y);
+        downloadJson(`yumeko-gedaechtnis-${data.exportedAt.slice(0, 10)}.json`, data);
+        const n = Object.values(data.counts).reduce((x, v) => x + v, 0);
+        this._brainNotice = { tone: 'ok', text: `Sicherung heruntergeladen (${n} Einträge). Bewahre die Datei auf, z. B. in „Dateien“.` };
+      } else if (a === 'brain-import') {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'application/json,.json';
+        input.hidden = true;
+        input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          input.remove();
+          if (!file) return;
+          try {
+            const res = await importBrain(y, JSON.parse(await file.text()));
+            this._brainNotice = { tone: 'ok', text: `Wiederhergestellt: ${res.added} neu, ${res.updated} aktualisiert, ${res.kept} unverändert${res.skipped ? `, ${res.skipped} beschädigt übersprungen` : ''}. Die App lädt neu …` };
+            this.render();
+            setTimeout(() => { try { location.reload(); } catch { /* ignorieren */ } }, 1500);
+          } catch (err) {
+            this._brainNotice = { tone: 'warn', text: `Wiederherstellen fehlgeschlagen: ${err.message}` };
+            this.render();
+          }
+        }, { once: true });
+        document.body.appendChild(input);
+        input.click();
+        return;
+      }
+    } catch (err) {
+      this._brainNotice = { tone: 'warn', text: err.message };
+    }
+    this.render();
+  }
+
+  _brainHtml() {
+    if (!this.ctx.yumeko) return '';
+    const n = this._brainNotice;
+    return `
+        <section class="group" data-slot="brain-backup">
+          <h2 class="group-title">YUMEKO – GEDÄCHTNIS SICHERN</h2>
+          <div class="list">
+            <button type="button" class="row row--btn" data-action="brain-export"><span class="row-stack"><span>Gedächtnis sichern</span><small>Wissen, Erfahrungen, Quellen, Strategieprofile und Lernstand als Datei</small></span><span class="row-value">${ICONS.chevron}</span></button>
+            <button type="button" class="row row--btn" data-action="brain-import"><span class="row-stack"><span>Sicherung einlesen</span><small>Führt zusammen – vorhandenes Wissen wird nie gelöscht</small></span><span class="row-value">${ICONS.chevron}</span></button>
+          </div>
+          ${n ? `<p class="notice notice--${n.tone === 'ok' ? 'ok' : n.tone === 'warn' ? 'warn' : 'info'}" role="status"><span>${esc(n.text)}</span></p>` : ''}
+          <p class="group-help">Yumekos Gedächtnis liegt nur auf diesem Gerät. Eine Sicherung schützt es, falls Website-Daten gelöscht werden.</p>
+        </section>`;
+  }
+
   // Früheres KI-Gedächtnis: erst sichern, danach (optional) löschen.
   async _onLegacyAi(a) {
     const mem = this.ctx.legacyAi;
@@ -163,6 +221,7 @@ export class SettingsView extends View {
     const a = btn.dataset.action;
     if (a.startsWith('ai-')) { this._onLegacyAi(a); return; }
     if (a.startsWith('llm-')) { this._onLlm(a); return; }
+    if (a.startsWith('brain-')) { this._onBrain(a); return; }
     if (a === 'mode-auto') settings.set('roundMode', 'automatisch');
     else if (a === 'mode-manual') settings.set('roundMode', 'manuell');
     else if (a === 'speech') settings.set('speech', !settings.get('speech'));
@@ -362,6 +421,8 @@ export class SettingsView extends View {
         </section>
 
         ${this._llmHtml()}
+
+        ${this._brainHtml()}
 
         <section class="group">
           <h2 class="group-title">TEST</h2>
