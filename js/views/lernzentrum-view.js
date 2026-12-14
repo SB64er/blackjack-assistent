@@ -1,10 +1,15 @@
 // Yumeko-Lernzentrum (0.10.0): Grundgerüst nach dem iPad-Design (quer 1180×820).
-// Nur Oberfläche – keine KI, keine Lernfunktionen. Ab 0.11.0 öffnen die vier Kacheln eigene Unterseiten.
+// Ab 0.11.0 öffnen die vier Kacheln eigene Unterseiten.
+// Ab 0.12.0 (Yumeko Phase 1): Status, Statistik und Profil lesen die echten Daten des gemeinsamen
+// Agent Core (ctx.yumeko). "Yumeko Profil aktivieren" bleibt deaktiviert, bis Yumeko ein gültiges,
+// überprüftes Strategieprofil besitzt. Ein bereits früher (0.10/0.11) aktiviertes Yumeko-Profil
+// kann weiterhin ausgeschaltet werden.
 import { View } from './view-base.js';
 import { ICONS, esc } from '../core/dom.js';
-import { STANDARD_ID } from '../strategy/profiles.js';
+import { DASH } from './lz-common.js';
 import { AREAS, PROFILE_PANEL, yumekoStats, percentText, toggleYumeko } from '../lernzentrum/lernzentrum.js';
 import { SUBPAGES } from '../lernzentrum/bereiche.js';
+import { emptySnapshot } from '../yumeko-agent/agent-core.js';
 
 const AREA_ICONS = {
   karten: '<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="12" height="16" rx="2"/><path d="M16 21H6a2 2 0 0 1-2-2V7"/></svg>',
@@ -26,6 +31,7 @@ export class LernzentrumView extends View {
     const r = () => this.render();
     this.listen(this.ctx.profiles, 'change', r);
     if (this.ctx.archive) this.listen(this.ctx.archive, 'change', r);
+    if (this.ctx.yumeko) this.listen(this.ctx.yumeko, 'change', r);
     this.render();
   }
 
@@ -44,6 +50,7 @@ export class LernzentrumView extends View {
     if (a === 'open') this.panel = btn.dataset.id;
     else if (a === 'close') this.panel = null;
     else if (a === 'toggle') {
+      if (btn.disabled || !canToggle(this.ctx)) return;
       try {
         toggleYumeko(this.ctx.profiles);
         this.notice = null;
@@ -56,11 +63,15 @@ export class LernzentrumView extends View {
   }
 
   render() {
-    const { profiles, archive } = this.ctx;
+    const { profiles, archive, yumeko } = this.ctx;
+    const snap = yumekoSnapshot(yumeko);
     const active = profiles.yumekoActive;
-    const s = yumekoStats(archive ? archive.rounds : []);
-    const y = profiles.yumeko;
-    const strategy = y ? (Object.keys(y.overrides).length ? 'Eigene Tabelle' : profiles.get(STANDARD_ID).name) : profiles.get(STANDARD_ID).name;
+    const s = combineStats(yumekoStats(archive ? archive.rounds : []), snap.results);
+    // Yumekos eigene Strategie (Strategieprofil aus ihrem Gedächtnis). Phase 1: keine.
+    const strategy = snap.activeStrategy || 'keine';
+    const fallback = active && !snap.profileActive ? 'Standardstrategie (Ersatz)' : null;
+    const toggleOk = canToggle(this.ctx);
+    const stateTxt = snap.state.label;
     const stats = [
       { label: 'HAND', value: s.hands, sub: 'gespielt', color: '#C5CBD3' },
       { label: 'WINS', value: s.win, sub: percentText(s.win, s.hands), color: '#34D399' },
@@ -81,7 +92,7 @@ export class LernzentrumView extends View {
             </div>
           </div>
           <div class="lz-head-right">
-            <span class="lz-status" data-slot="lz-status"><span class="lz-dot ${active ? 'is-on' : ''}"></span>${active ? 'Profil aktiv' : 'Profil inaktiv'}</span>
+            <span class="lz-status" data-slot="lz-status" title="${esc(snap.state.text)}"><span class="lz-dot ${active ? 'is-on' : ''}"></span><span data-slot="lz-agent-state">${esc(stateTxt)}</span> · ${active ? 'Profil aktiv' : 'Profil inaktiv'}</span>
             <div class="lz-avatar" role="img" aria-label="Yumeko">Y</div>
           </div>
         </header>
@@ -98,7 +109,7 @@ export class LernzentrumView extends View {
           <span class="lz-profile-avatar">Y</span>
           <span class="lz-profile-text">
             <span class="lz-profile-name">Yumeko Profil</span>
-            <span class="lz-profile-strategy">Strategie: <b>${esc(strategy)}</b></span>
+            <span class="lz-profile-strategy">Strategie: <b>${esc(strategy)}</b>${fallback ? ` · ${esc(fallback)}` : ''}</span>
           </span>
           ${ICONS.chevron}
         </button>
@@ -112,7 +123,7 @@ export class LernzentrumView extends View {
         </section>
 
         ${this.notice ? `<p class="notice notice--warn" role="alert">${ICONS.warning}<span>${esc(this.notice)}</span></p>` : ''}
-        <button type="button" class="lz-activate ${active ? 'is-active' : ''}" data-lz="toggle" aria-pressed="${active}" ${profiles.readOnly ? 'disabled' : ''}>
+        <button type="button" class="lz-activate ${active ? 'is-active' : ''}" data-lz="toggle" aria-pressed="${active}" ${toggleOk ? '' : `disabled title="${esc(ACTIVATE_HINT)}"`}>
           ${active ? CHECK : POWER}<span>${active ? 'Yumeko Profil aktiv' : 'Yumeko Profil aktivieren'}</span>
         </button>
       </div>
@@ -126,13 +137,50 @@ export class LernzentrumView extends View {
             </ul>
             ${panel.id === 'profil' ? `
               <dl class="lz-facts">
-                <div><dt>Status</dt><dd>${active ? 'Aktiv' : 'Inaktiv'}</dd></div>
-                <div><dt>Strategie</dt><dd>${esc(strategy)}</dd></div>
-                <div><dt>Lernstand</dt><dd>Yumeko lernt noch nichts</dd></div>
+                ${profileFacts(snap, active, fallback).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
               </dl>` : ''}
-            <div class="lz-placeholder">Platzhalter – der Aufbau dieses Bereichs folgt in einem späteren Schritt.</div>
+            <div class="lz-placeholder">${snap.error ? esc(`Yumeko konnte nicht gestartet werden: ${snap.error}`) : 'Yumeko lernt noch nichts. Die Lernfunktionen folgen in den nächsten Entwicklungsphasen.'}</div>
             <button type="button" class="lz-close" data-lz="close">Schliessen</button>
           </div>
         </div>` : ''}`;
   }
+}
+
+export const ACTIVATE_HINT = 'Erst möglich, wenn Yumeko ein gültiges und überprüftes Strategieprofil besitzt.';
+
+function yumekoSnapshot(yumeko) {
+  return yumeko ? yumeko.snapshot : emptySnapshot();
+}
+
+/** Darf der Knopf umschalten? Ausschalten immer; Einschalten nur mit überprüftem Strategieprofil. */
+export function canToggle(ctx) {
+  const { profiles, yumeko } = ctx;
+  if (profiles.readOnly) return false;
+  if (profiles.yumekoActive) return true;
+  return !!(yumeko && yumeko.snapshot.canActivate && !yumeko.snapshot.readOnly);
+}
+
+/** Archiv-Hände mit Yumeko-Profil + Yumekos eigene Spielerfahrungen (AI Table, später). */
+export function combineStats(a, b) {
+  const out = {};
+  for (const k of ['hands', 'win', 'loss', 'bust', 'push']) out[k] = (a[k] || 0) + ((b && b[k]) || 0);
+  return out;
+}
+
+function profileFacts(snap, active, fallback) {
+  const c = snap.counts;
+  return [
+    ['Status', snap.state.label],
+    ['Agent-Version', snap.identity.version],
+    ['Erlernte Karten', c.cards],
+    ['Erlernte Spielsituationen', c.situations],
+    ['Verarbeitete Lernquellen', c.sourcesProcessed],
+    ['Gespeicherte Erkenntnisse', c.insights],
+    ['Gespeichertes Wissen', c.knowledge],
+    ['Lernfortschritt', `${snap.progress} %`],
+    ['Strategieprofile', c.strategyProfiles],
+    ['Aktive Strategie', snap.activeStrategy || 'keine'],
+    ['Profil aktiviert', active ? (fallback ? `ja (${fallback})` : 'ja') : 'nein'],
+    ['Gestartet am', snap.identity.createdAt ? new Date(snap.identity.createdAt).toLocaleDateString('de-CH') : DASH]
+  ];
 }

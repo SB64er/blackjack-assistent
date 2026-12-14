@@ -1,0 +1,20 @@
+// Yumeko › Identity (Phase 1, ab App 0.12.0): Identität und Version des AI Agents.
+// Fest im Code, nicht im Gedächtnis: Die Identität ist kein erlerntes Wissen.
+// AGENT_VERSION wird bei jeder Weiterentwicklung von Yumeko erhöht (unabhängig von der App-Version).
+
+export const AGENT_VERSION = '0.0.1';
+
+export const IDENTITY = Object.freeze({
+  name: 'Yumeko',
+  type: 'AI Agent',
+  version: AGENT_VERSION,
+  specialization: 'Blackjack',
+  externalApi: null,          // keine externe KI-API
+  apiCostsChf: 0,             // keine laufenden Kosten
+  runsLocally: true           // alles im Browser, auf dem Gerät
+});
+
+/** Identität mit Startdatum (aus dem Gedächtnis) als einfache Kopie. */
+export function describeIdentity(createdAt = null) {
+  return { ...IDENTITY, createdAt };
+}

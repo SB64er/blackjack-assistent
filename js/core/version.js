@@ -1,1 +1,1 @@
-export const APP_VERSION = '0.11.0 (Lernzentrum-Bereiche)';
+export const APP_VERSION = '0.12.0 (Yumeko Agent Core)';

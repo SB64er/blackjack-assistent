@@ -3,8 +3,8 @@
 // bis Yumeko lernen kann. Daten kommen aus studyState().
 import { View } from './view-base.js';
 import { esc } from '../core/dom.js';
-import { lzHeader, segmented, bar, emptyBox, bindActions } from './lz-common.js';
-import { studyState, studyStats, STUDY_TYPES, STUDY_FILTERS, YUMEKO_READY, NOT_READY_TEXT } from '../lernzentrum/bereiche.js';
+import { lzHeader, segmented, bar, emptyBox, bindActions, offAttr, followYumeko } from './lz-common.js';
+import { studyState, studyStats, STUDY_TYPES, STUDY_FILTERS, areaReady, NOT_READY_TEXT } from '../lernzentrum/bereiche.js';
 
 const TYPE_ICONS = {
   yt: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg>',
@@ -17,18 +17,20 @@ const STATUS = {
   busy: ['In Arbeit', 'is-busy'],
   open: ['Offen', '']
 };
-const off = YUMEKO_READY ? '' : `disabled title="${esc(NOT_READY_TEXT)}"`;
 const memo = { add: 'yt', filter: 'all' };
 
 export class StudyView extends View {
   mount() {
     this.el.className = 'screen screen-lz lzs lzs-study';
     bindActions(this, (a, id) => { if (a in memo) { memo[a] = id; this.render(); } });
+    followYumeko(this);
     this.render();
   }
 
   render() {
-    const st = studyState();
+    const ready = areaReady(this.ctx.yumeko, 'study');
+    const off = offAttr(ready, NOT_READY_TEXT);
+    const st = studyState(this.ctx.yumeko);
     const n = studyStats(st);
     const lib = st.sources.filter((s) => memo.filter === 'all' || s.status === memo.filter);
     const auto = st.autoLearn;
@@ -60,7 +62,7 @@ export class StudyView extends View {
               </div>
               ${input}
               <button type="button" class="lzs-btn" ${off}>Zur Bibliothek hinzufügen</button>
-              ${YUMEKO_READY ? '' : `<span class="lzs-muted lzs-small">${esc(NOT_READY_TEXT)}</span>`}
+              ${ready ? '' : `<span class="lzs-muted lzs-small">${esc(NOT_READY_TEXT)}</span>`}
             </section>
             <section class="lzs-panel lzs-grow lzs-stack12" aria-label="Lernprozess">
               <div class="lzs-spread"><span class="lzs-cap">LERNPROZESS</span><span class="lzs-run lzs-small"><span class="lzs-dot" style="background:${runDot}"></span>${runText}</span></div>

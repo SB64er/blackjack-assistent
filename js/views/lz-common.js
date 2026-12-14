@@ -51,6 +51,16 @@ export function emptyBox(title, text = '', cls = '') {
 
 export const DASH = '—';
 
+/** Attribut für Bedienelemente, die erst mit einem Lernmodul nutzbar sind. */
+export function offAttr(ready, hint) {
+  return ready ? '' : `disabled title="${esc(hint)}"`;
+}
+
+/** Lernzentrum-Unterseite an den gemeinsamen Agent Core hängen (neu zeichnen bei Änderungen). */
+export function followYumeko(view) {
+  if (view.ctx.yumeko) view.listen(view.ctx.yumeko, 'change', () => view.render());
+}
+
 /** Lernstands-Balken (Prozent 0–100). */
 export function bar(pct, color) {
   const p = Math.max(0, Math.min(100, Number(pct) || 0));
