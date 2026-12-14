@@ -5,6 +5,7 @@ import { APP_VERSION } from '../core/version.js';
 import { RecognitionReason } from '../recognition/recognition-service.js';
 import { downloadJson, fmtDateTime } from './archive-view.js';
 import { STORE_LABEL, LEGACY_STORES } from '../core/legacy-ai.js';
+import { testConnection, mixedContentBlocked } from '../yumeko-agent/study/local-llm.js';
 import { DECK_CHOICES, deckChoice, deckChoicePatch, deckChoiceText, ruleKnowledge } from '../strategy/table-rules.js';
 
 const BLOCKER_TEXT = {
@@ -42,12 +43,57 @@ export class SettingsView extends View {
     if (this.ctx.bankroll) this.listen(this.ctx.bankroll, 'change', () => this.render());
     if (this.ctx.simulations) this.listen(this.ctx.simulations, 'change', () => this.render());
     this.listen(this.ctx.display, 'change', () => this.render());
+    if (this.ctx.yumeko && this.ctx.yumeko.studyLearning) this.listen(this.ctx.yumeko.studyLearning, 'change', () => { if (!this.el.contains(document.activeElement) || !document.activeElement.name || !document.activeElement.name.startsWith('llm-')) this.render(); });
     this.render();
   }
 
   destroy() {
     super.destroy();
     clearTimeout(this._revokeTimer);
+  }
+
+  // 0.14.0: optionales lokales Sprachmodell für Yumekos Study-Lernen (Ollama auf eigenem PC).
+  async _onLlm(a) {
+    const sl = this.ctx.yumeko && this.ctx.yumeko.studyLearning;
+    if (!sl) return;
+    const url = this.el.querySelector('input[name="llm-url"]');
+    const model = this.el.querySelector('input[name="llm-model"]');
+    const values = { url: url ? url.value : undefined, model: model ? model.value : undefined };
+    try {
+      if (a === 'llm-toggle') await sl.setLlm({ ...values, enabled: !sl.meta.llm.enabled });
+      else if (a === 'llm-save') { await sl.setLlm(values); this._llmNotice = { tone: 'ok', text: 'Gespeichert.' }; }
+      else if (a === 'llm-test') {
+        const s = await sl.setLlm(values);
+        this._llmNotice = { tone: 'idle', text: 'Verbindung wird geprüft …' };
+        this.render();
+        const r = await testConnection(s);
+        this._llmNotice = r.ok && r.hasModel ? { tone: 'ok', text: `Verbunden. Modell „${s.model}“ ist installiert.` } : { tone: 'warn', text: r.error || 'Nicht verbunden.' };
+      }
+    } catch (err) {
+      this._llmNotice = { tone: 'warn', text: err.message };
+    }
+    this.render();
+  }
+
+  _llmHtml() {
+    const sl = this.ctx.yumeko && this.ctx.yumeko.studyLearning;
+    if (!sl || !sl.loaded) return '';
+    const s = sl.meta.llm;
+    const blocked = mixedContentBlocked(s.url);
+    const n = this._llmNotice;
+    return `
+        <section class="group" data-slot="llm">
+          <h2 class="group-title">YUMEKO STUDY – SPRACHMODELL (OPTIONAL)</h2>
+          <div class="list">
+            <div class="row"><span class="row-stack"><span>Textanalyse</span><small>Eingebaut, lokal, Deutsch und Englisch – immer aktiv</small></span><span class="row-value">Aktiv</span></div>
+            <div class="row"><span class="row-stack"><span>Lokales Sprachmodell (Ollama)</span><small>Zusätzliche Vorschläge, immer als unbestätigt gespeichert</small></span>${toggle('llm-toggle', s.enabled, 'Lokales Sprachmodell verwenden')}</div>
+            <label class="row"><span>Adresse</span><input class="row-input" name="llm-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" value="${esc(s.url)}"></label>
+            <label class="row"><span>Modell</span><input class="row-input" name="llm-model" type="text" autocomplete="off" spellcheck="false" value="${esc(s.model)}"></label>
+            <div class="row"><button type="button" class="btn btn--small" data-action="llm-save">Speichern</button><button type="button" class="btn btn--small" data-action="llm-test">Verbindung testen</button></div>
+          </div>
+          ${n ? `<p class="notice notice--${n.tone === 'ok' ? 'ok' : n.tone === 'warn' ? 'warn' : 'info'}"><span>${esc(n.text)}</span></p>` : ''}
+          <p class="group-help">Yumeko lernt auch ohne Sprachmodell. Optional: kostenloses Ollama auf einem eigenen PC (keine API, keine Kosten). ${blocked ? '<b>Hinweis:</b> Diese App läuft über https – eine http-Adresse im Heimnetz wird vom iPad blockiert. Nur https oder die App direkt auf dem PC nutzen.' : 'Ollama muss die Herkunft dieser App erlauben (OLLAMA_ORIGINS).'}</p>
+        </section>`;
   }
 
   // Früheres KI-Gedächtnis: erst sichern, danach (optional) löschen.
@@ -116,6 +162,7 @@ export class SettingsView extends View {
     const { settings, camera } = this.ctx;
     const a = btn.dataset.action;
     if (a.startsWith('ai-')) { this._onLegacyAi(a); return; }
+    if (a.startsWith('llm-')) { this._onLlm(a); return; }
     if (a === 'mode-auto') settings.set('roundMode', 'automatisch');
     else if (a === 'mode-manual') settings.set('roundMode', 'manuell');
     else if (a === 'speech') settings.set('speech', !settings.get('speech'));
@@ -313,6 +360,8 @@ export class SettingsView extends View {
               </button>`).join('')}
           </div>
         </section>
+
+        ${this._llmHtml()}
 
         <section class="group">
           <h2 class="group-title">TEST</h2>

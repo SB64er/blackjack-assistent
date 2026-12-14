@@ -39,7 +39,9 @@ export const KNOWLEDGE_STORES = ['knowledge', 'experiences', 'sources', 'strateg
 
 /** Überprüfungsstatus eines Eintrags. */
 export const VERIFICATION = Object.freeze({
+  NEW: 'new',               // ab Phase 3: neu aufgenommen, Prüfung steht noch aus
   UNVERIFIED: 'unverified', // neu, noch nicht überprüft
+  CONFLICT: 'conflict',     // ab Phase 3: widerspricht anderem Wissen (zur späteren Prüfung)
   VERIFIED: 'verified',     // überprüft und bestätigt
   REJECTED: 'rejected',     // überprüft und als falsch erkannt
   OUTDATED: 'outdated'      // durch neueres Wissen ersetzt

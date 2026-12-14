@@ -139,7 +139,7 @@ export class LernzentrumView extends View {
               <dl class="lz-facts">
                 ${profileFacts(snap, active, fallback, yumeko).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
               </dl>` : ''}
-            <div class="lz-placeholder">${snap.error ? esc(`Yumeko konnte nicht gestartet werden: ${snap.error}`) : (snap.availability && snap.availability.karten ? 'Yumeko lernt im Bereich Karten (Phase 2). AI Table, Study und Strategien folgen in den nächsten Entwicklungsphasen.' : 'Yumeko lernt noch nichts. Die Lernfunktionen folgen in den nächsten Entwicklungsphasen.')}</div>
+            <div class="lz-placeholder">${snap.error ? esc(`Yumeko konnte nicht gestartet werden: ${snap.error}`) : (snap.availability && snap.availability.study ? 'Yumeko lernt in den Bereichen Karten (Phase 2) und Study (Phase 3). AI Table und Strategien folgen in den nächsten Entwicklungsphasen.' : snap.availability && snap.availability.karten ? 'Yumeko lernt im Bereich Karten (Phase 2). AI Table, Study und Strategien folgen in den nächsten Entwicklungsphasen.' : 'Yumeko lernt noch nichts. Die Lernfunktionen folgen in den nächsten Entwicklungsphasen.')}</div>
             <button type="button" class="lz-close" data-lz="close">Schliessen</button>
           </div>
         </div>` : ''}`;

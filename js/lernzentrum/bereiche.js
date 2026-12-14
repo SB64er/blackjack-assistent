@@ -29,7 +29,7 @@ const fmtDate = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('de-CH');
 };
-const VERIFY_TEXT = { unverified: 'Nicht überprüft', verified: 'Überprüft', rejected: 'Widerlegt', outdated: 'Veraltet' };
+const VERIFY_TEXT = { new: 'Neu – Prüfung ausstehend', unverified: 'Nicht überprüft', verified: 'Überprüft', conflict: 'Widerspruch', rejected: 'Widerlegt', outdated: 'Veraltet' };
 const textOf = (c) => (c == null ? '' : typeof c === 'string' ? c : (c.text || c.title || c.name || ''));
 
 /** Hinweis für deaktivierte Funktionen. */
@@ -175,36 +175,164 @@ export const STUDY_FILTERS = Object.freeze([
   { id: 'done', label: 'Verarbeitet' }
 ]);
 
-/** Lernmaterial für Yumeko. Leer: keine Quellen, keine Erkenntnisse. */
+/** Filter der Learning Insights (ab 0.14.0). */
+export const INSIGHT_FILTERS = Object.freeze([
+  { id: 'all', label: 'Alle' },
+  { id: 'new', label: 'Neu' },
+  { id: 'known', label: 'Bekannt' },
+  { id: 'conflict', label: 'Widerspruch' },
+  { id: 'check', label: 'Zu prüfen' }
+]);
+
+// Bearbeitungszustand einer Lernquelle -> Anzeige [Text, CSS-Klasse, Filtergruppe]
+export const SOURCE_STATE = Object.freeze({
+  open: ['Offen', '', 'open'],
+  queued: ['Warteschlange', 'is-busy', 'busy'],
+  running: ['In Bearbeitung', 'is-busy', 'busy'],
+  paused: ['Pausiert', 'is-paused', 'busy'],
+  done: ['Abgeschlossen', 'is-done', 'done'],
+  error: ['Fehler', 'is-error', 'open']
+});
+const STUDY_VERIFY = { new: ['Neu', 'is-new'], unverified: ['Nicht überprüft', 'is-check'], verified: ['Überprüft', 'is-done'], conflict: ['Widerspruch', 'is-error'], rejected: ['Abgelehnt', 'is-rejected'], outdated: ['Veraltet', ''] };
+const TYPE_LABEL = { yt: 'YouTube', vid: 'Video', doc: 'Dokument', txt: 'Text' };
+const KIND_LABEL = { rule: 'Regel', definition: 'Definition', explanation: 'Erklärung', strategy: 'Strategie', statement: 'Aussage', experience: 'Erfahrungsbericht' };
+const BASIS_LABEL = { math: 'Mathematisch überprüfbar', material: 'Aussage aus Lernmaterial', claim: 'Unbestätigte Behauptung' };
+const CAT_LABEL = {
+  karten: 'Kartenwissen', spielerhaende: 'Spielerhände', dealerhaende: 'Dealer-Hände', regeln: 'Blackjack-Regeln', mechanik: 'Spielmechanik',
+  wahrscheinlichkeiten: 'Wahrscheinlichkeiten', strategien: 'Strategien', mathematik: 'Mathematische Erkenntnisse', erfahrungen: 'Spielerfahrungen',
+  fehler: 'Fehler und Korrekturen', risiko: 'Risikomanagement', allgemein: 'Allgemeines Blackjack-Wissen'
+};
+const fmtSize = (b) => (!b ? '' : b > 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const fmtDateTime = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+/** Lernquelle (Gedächtnis-Eintrag) -> Anzeige in der Learning Library. */
+export function studySource(r, status = null) {
+  const c = r.content || {};
+  const st = status || (SOURCE_STATE[c.status] ? c.status : 'open');
+  const ins = c.insights || null;
+  const meta = [TYPE_LABEL[c.type] || 'Text', c.fileName && c.type !== 'txt' ? c.fileName : null, c.extract && c.extract.pages ? `${c.extract.pages} Seiten` : null,
+    ins ? `${ins.total} Erkenntnisse` : (c.hasText ? fmtDate(c.addedAt || r.createdAt) : 'ohne Text')].filter(Boolean).join(' · ');
+  return {
+    id: r.id, tag: c.tag || 'TXT', title: c.title || textOf(c) || 'Lernquelle', meta,
+    status: st, statusLabel: SOURCE_STATE[st][0], statusCls: SOURCE_STATE[st][1], group: SOURCE_STATE[st][2],
+    progress: st === 'done' ? 100 : (c.progress || 0), type: c.type, hasText: !!c.hasText, waiting: c.waiting || null,
+    details: [
+      ['Quellen-ID', r.id],
+      ['Titel', c.title || '—'],
+      ['Lernmaterialtyp', TYPE_LABEL[c.type] || '—'],
+      ...(c.fileName ? [['Dateiname', `${c.fileName}${c.size ? ` (${fmtSize(c.size)})` : ''}`]] : []),
+      ...(c.url ? [['YouTube-Link', c.url]] : []),
+      ...(c.videoInfo && c.videoInfo.author ? [['Kanal', c.videoInfo.author]] : []),
+      ...(c.video && c.video.duration ? [['Videodauer', formatLearnTime(c.video.duration * 1000)]] : []),
+      ['Hinzugefügt am', fmtDateTime(c.addedAt || r.createdAt)],
+      ['Bearbeitungsstatus', SOURCE_STATE[st][0]],
+      ['Lernfortschritt', `${st === 'done' ? 100 : (c.progress || 0)} %`],
+      ['Extraktion', c.extract ? `${c.extract.method} · ${c.extract.chars.toLocaleString('de-CH')} Zeichen${c.extract.truncated ? ' (gekürzt)' : ''}` : 'Noch kein Text'],
+      ['Extrahierte Erkenntnisse', ins ? String(ins.total) : '0'],
+      ...(ins ? [['Ergebnis letzter Durchgang', `${ins.relevant} relevant · ${ins.new} neu · ${ins.known} bereits bekannt · ${ins.conflicts} Widersprüche · ${ins.verified} überprüft · ${ins.rejected} abgelehnt`]] : []),
+      ...(ins && ins.instructions ? [['Ignorierte Anweisungen', `${ins.instructions} (nicht ausgeführt)`]] : []),
+      ['Letzte Verarbeitung', fmtDateTime(c.lastProcessedAt)],
+      ...(c.learnMs ? [['Lernzeit', formatLearnTime(c.learnMs)]] : []),
+      ['Herkunft', c.provenance || '—'],
+      ...(c.videoInfo && c.videoInfo.error ? [['Videoinformationen', c.videoInfo.error]] : []),
+      ...(c.modelError ? [['Sprachmodell', c.modelError]] : []),
+      ['Fehlermeldungen', c.error || 'Keine']
+    ],
+    error: c.error || null,
+    analysis: c.analysis || null,
+    insightsTotal: ins ? ins.total : 0
+  };
+}
+
+/** Study-Eintrag im Brain -> Learning Insight. */
+export function studyInsight(e, sourceTitles = new Map()) {
+  const c = e.content || {};
+  const srcs = c.sources || [];
+  const first = srcs[0] || {};
+  const [statusLabel, statusCls] = STUDY_VERIFY[e.verification] || ['—', ''];
+  return {
+    id: e.id,
+    text: c.text || c.title || e.id,
+    source: sourceTitles.get(first.id) || first.title || (e.origin && e.origin.note) || '—',
+    ref: first.ref || c.ref || null,
+    sources: srcs.length,
+    category: CAT_LABEL[c.studyCategory] || '—',
+    kind: KIND_LABEL[c.kind] || 'Aussage',
+    basis: BASIS_LABEL[c.basis] || '',
+    status: e.verification, statusLabel, statusCls,
+    known: srcs.length > 1,
+    cardKnown: (c.cardLinks || []).length > 0,
+    conflicts: (c.conflicts || []).length,
+    check: c.check ? c.check.note : null,
+    excerpt: c.excerpt || null,
+    viaModel: /^ollama/.test(c.analyzer || ''),
+    inBrain: true,
+    updatedAt: e.updatedAt
+  };
+}
+
+/**
+ * Lernmaterial für Yumeko (ab 0.14.0 / Phase 3 aus der Study Learning Engine).
+ * Alles stammt aus tatsächlich gespeicherten Daten: Lernquellen im Gedächtnis, offene
+ * Aufgaben des Task Managers und gespeicherte Erkenntnisse.
+ */
 export function studyState(agent = null) {
   const st = {
     autoLearn: false,
-    sources: [],                                 // später: [{ tag, title, meta, status: 'busy'|'open'|'done', progress }]
-    current: null,                               // später: { title, kind, activity, progress }
+    sources: [],
+    current: null,
     queue: [],
-    insights: [],                                // später: [{ text, source, inBrain }]
-    running: 'stopped'
+    insights: [],
+    running: 'stopped',
+    counts: null,
+    agentState: stateOf(agent),
+    llm: null,
+    loaded: false
   };
+  const sl = agent && agent.ready && agent.studyLearning;
+  if (sl && sl.loaded) {
+    const s = sl.status();
+    const titles = new Map(s.sources.map((r) => [r.id, r.content.title]));
+    st.loaded = true;
+    st.autoLearn = s.autoLearn;
+    st.sources = s.sources.map((r) => studySource(r, s.statusOf.get(r.id)));
+    st.current = s.current;
+    st.queue = s.queue;
+    st.running = s.running;
+    st.counts = s.counts;
+    st.llm = s.llm;
+    st.insights = s.entries
+      .slice()
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+      .map((e) => studyInsight(e, titles));
+    return st;
+  }
   const l = lists(agent);
   if (!l) return st;
-  st.sources = l.source.map((r) => {
-    const c = r.content || {};
-    return { tag: c.tag || 'TXT', title: c.title || textOf(c) || 'Lernquelle', meta: c.meta || fmtDate(r.createdAt), status: ['busy', 'open', 'done'].includes(c.status) ? c.status : 'open', progress: c.progress || 0 };
-  });
-  st.insights = l.insight.map((r) => ({ text: textOf(r.content), source: (r.origin && (r.origin.note || r.origin.ref || r.origin.type)) || '—', inBrain: true }));
-  const s2 = stateOf(agent).state;
-  if (s2 === 'learning' && runningTaskArea(agent) === 'study') st.running = 'run';
+  // Ohne Lernmodul: nur Study-Lernquellen aus dem Gedächtnis (keine Erkenntnisse anderer Bereiche).
+  st.sources = l.source.filter((r) => r.content && r.content.study === true).map((r) => studySource(r));
   return st;
 }
 
 export function studyStats(state = studyState()) {
   const src = state.sources || [];
+  const c = state.counts;
   return {
     sources: src.length,
     done: src.filter((s) => s.status === 'done').length,
     open: src.filter((s) => s.status !== 'done').length,
     insights: (state.insights || []).length,
-    inBrain: (state.insights || []).filter((i) => i.inBrain).length
+    inBrain: (state.insights || []).filter((i) => i.inBrain).length,
+    verified: c ? c.verified : 0,
+    conflicts: c ? c.conflicts : 0,
+    rejected: c ? c.rejected : 0,
+    toCheck: c ? c.unverified + c.new + c.conflicts : 0,
+    known: c ? c.known : 0,
+    learnMs: c ? c.learnMs : 0
   };
 }
 
@@ -234,11 +362,15 @@ export const BRAIN_MAP = Object.freeze({
 export function brainEntry(r) {
   const c = r.content;
   const title = (c && typeof c === 'object' && (c.title || c.name)) || textOf(c) || r.id;
+  // Study-Einträge (Phase 3): Fundstelle, weitere Quellen und Prüfergebnis mit anzeigen
+  const study = c && typeof c === 'object' && c.study === true && Array.isArray(c.sources);
+  const more = study && c.sources.length > 1 ? ` (+${c.sources.length - 1} weitere)` : '';
+  const where = study && c.sources[0] && c.sources[0].ref ? ` · ${c.sources[0].ref}` : '';
   return {
     id: r.id,
     title: String(title),
-    text: textOf(c) || '',
-    source: (r.origin && (r.origin.note || r.origin.ref || r.origin.type)) || '—',
+    text: study && c.check && c.check.note ? `${textOf(c)} — Prüfung: ${c.check.note}` : (textOf(c) || ''),
+    source: `${(r.origin && (r.origin.note || r.origin.ref || r.origin.type)) || '—'}${where}${more}`,
     date: fmtDate(r.createdAt),
     verified: VERIFY_TEXT[r.verification] || '—',
     ok: r.verification === 'verified',

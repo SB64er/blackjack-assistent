@@ -1345,6 +1345,45 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
 .lzs-status.is-new { background: transparent; border: 1px solid rgba(167,139,250,.5); color: #DDD6FE; }
 .lzs-insight { display: flex; align-items: center; gap: 12px; min-height: 38px; }
 .lzs-insight-dot { width: 6px; height: 6px; border-radius: 50%; background: #A78BFA; flex-shrink: 0; }
+/* Study ab 0.14.0 (Phase 3): echte Lernfunktionen */
+.lzs-btn:disabled { opacity: .45; cursor: default; }
+.lzs-btn--xs { min-height: 34px; border-radius: 10px; font-size: 13px; padding: 0 12px; display: inline-flex; align-items: center; text-decoration: none; }
+.lzs-btn--quiet { border-color: var(--border); color: var(--muted); }
+.lzs-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lzs-textarea--sm { min-height: 44px; height: 44px; padding-top: 11px; }
+.lzs-trrow { display: flex; gap: 8px; }
+.lzs-trrow .lzs-textarea { flex: 1; min-width: 0; }
+.lzs-trrow .lzs-filebtn { width: 84px; flex-shrink: 0; min-height: 44px; border-radius: 12px; }
+.lzs-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.lzs-drop { position: relative; }
+.lzs-drop.is-on { opacity: 1; cursor: pointer; }
+.lzs-filebtn { position: relative; min-height: 36px; border-radius: 10px; border: 1px dashed var(--border-strong); display: flex; align-items: center; justify-content: center; padding: 0 10px; font-size: 13px; color: var(--text-2); cursor: pointer; text-align: center; overflow: hidden; }
+.lzs-filebtn.is-off { opacity: .6; cursor: default; }
+.lzs-filebtn b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lzs-msg { font-size: 13px; line-height: 1.35; color: var(--text-2); }
+.lzs-msg.is-ok { color: #6EE7B7; }
+.lzs-msg.is-warn { color: #FDBA74; }
+.lzs-msg.is-info { color: #DDD6FE; }
+.lzs-attach { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(167,139,250,.1); }
+.lzs-linkbtn { background: none; border: 0; color: #DDD6FE; font: 600 13px var(--font); cursor: pointer; min-height: 32px; }
+.lzs-runstats { line-height: 1.4; }
+.lzs-queuebox { flex: 1; min-height: 44px; overflow-y: auto; }
+.lzs-study .lzs-side-wide .lzs-panel[data-part="run"] { gap: 10px; }
+.lzs-libitem, .lzs-insitem { border-bottom: 1px solid #1F232A; flex-shrink: 0; }
+.lzs-libitem > .lzs-lib, .lzs-insitem > .lzs-insight { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 4px 0; }
+.lzs-libitem > .lzs-lib { border-bottom: 0; }
+.lzs-ins-text { font-size: 14px; }
+.lzs-srcdetail { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 12px 42px; }
+.lzs-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 0; font-size: 12.5px; }
+.lzs-dl dt { color: var(--muted); }
+.lzs-dl dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.lzs-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.lzs-seg--fit { align-self: flex-start; flex-shrink: 0; }
+.lzs-status.is-paused { background: rgba(250,204,21,.12); color: #FDE68A; }
+.lzs-status.is-error { background: rgba(248,113,113,.14); color: #FCA5A5; }
+.lzs-status.is-rejected { background: transparent; border: 1px solid rgba(248,113,113,.5); color: #FCA5A5; }
+.lzs-status.is-check { background: rgba(251,146,60,.12); color: #FDBA74; }
+.lzs-study .lzs-panel > .lzs-list { flex: 1; min-height: 0; }
 
 /* --- Brain --- */
 .lzs-search {
@@ -1461,3 +1500,7 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
 @media (max-width: 759px) {
   .lzs-karten .lzs-head-right .lzs-seg-btn { min-width: 0; padding: 0 4px; }
 }
+
+/* 0.14.0: Einstellungen › Yumeko Study – Sprachmodell (optional) */
+.row-input { flex: 1; max-width: 62%; min-width: 0; min-height: 40px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); padding: 0 10px; font: 400 16px var(--font); text-align: right; }
+[data-slot="llm"] .row .btn--small { margin: 6px 0; }
