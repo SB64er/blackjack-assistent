@@ -1555,3 +1555,19 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
   .lzs-settings--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .lzs-linkbtn { border: 0; background: none; color: #93C5FD; font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
+
+/* Kompakte Statistikzahlen (ab 0.15.1): Antippen zeigt den exakten Wert. */
+.num-tap {
+  appearance: none; -webkit-appearance: none; background: none; border: 0; margin: 0; padding: 0;
+  color: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  border-radius: 6px;
+}
+.num-tap:focus-visible { outline: 2px solid var(--accent, #60A5FA); outline-offset: 2px; }
+/* Lange exakte Werte: Schrift passt sich der Zellenbreite an, Zeilenhöhe bleibt gleich (kein Springen). */
+.lz-stat, .lzs-stat6 > * { container-type: inline-size; }
+.lz-stat-value.num-tap.is-long { font-size: min(22px, 12.5cqi); line-height: 36px; }
+.lzs-num.num-tap.is-long { font-size: min(18px, 12.5cqi); line-height: 26.4px; }
+@media (max-width: 759px) {
+  .lz-stat-value.num-tap.is-long { font-size: min(18px, 12.5cqi); line-height: 28px; }
+}

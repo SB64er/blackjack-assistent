@@ -9,7 +9,7 @@
 // - Eine neue Version wartet, bis der Benutzer "Aktualisieren" tippt
 //   (kein Neuladen mitten in einer Runde). Erstinstallation übernimmt sofort.
 // - Gelöscht werden nur alte Caches dieser App.
-const VERSION = 'bj-assistent-v0.15.0';
+const VERSION = 'bj-assistent-v0.15.1';
 const PREFIX = 'bj-assistent-';
 const NAV_TIMEOUT_MS = 3000;
 
@@ -25,6 +25,7 @@ const ASSETS = [
   './js/core/dom.js',
   './js/demo/scenarios.js',
   './js/core/version.js',
+  './js/core/number-format.js',
   './js/core/display.js',
   './js/core/updates.js',
   './js/game/hand.js',

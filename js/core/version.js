@@ -1,1 +1,1 @@
-export const APP_VERSION = '0.15.0 (Yumeko komplett)';
+export const APP_VERSION = '0.15.1 (kompakte Statistik)';
