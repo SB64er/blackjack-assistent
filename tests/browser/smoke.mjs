@@ -69,7 +69,7 @@ try {
     check(`${name}: Kamera-Ansicht ohne Überlauf`, !(await overflow(page)));
     await page.click('[data-nav="haupt"]');
     await page.click('[data-nav="einstellungen"]');
-    check(`${name}: Version 0.14.0 angezeigt`, (await page.textContent('.footnote')).includes('0.14.0'));
+    check(`${name}: Version 0.15.0 angezeigt`, (await page.textContent('.footnote')).includes('0.15.0'));
     check(`${name}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -150,7 +150,7 @@ try {
     check('Service Worker: übernimmt beim ersten Start', controlled);
     const offlineVersion = await page.waitForFunction(() => window.__bj.updates.offlineVersion, null, { timeout: 5000 })
       .then((h) => h.jsonValue()).catch(() => null);
-    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.14.0', String(offlineVersion));
+    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.15.0', String(offlineVersion));
     await ctx.setOffline(true);
     await page.reload();
     const ok = await page.waitForSelector('.screen-main', { timeout: 5000 }).then(() => true).catch(() => false);
@@ -583,7 +583,7 @@ try {
     await page.click('.lz-profile');
     await page.waitForSelector('.lz-dialog');
     const facts = await page.$$eval('.lz-facts div', (els) => Object.fromEntries(els.map((e) => [e.querySelector('dt').textContent, e.querySelector('dd').textContent])));
-    const want = { Status: 'Idle', 'Agent-Version': '0.3.0', 'Erlernte Karten': '0', 'Erlernte Spielsituationen': '0', 'Verarbeitete Lernquellen': '0', 'Gespeicherte Erkenntnisse': '0', 'Gespeichertes Wissen': '0', Lernfortschritt: '0 %', Strategieprofile: '0', 'Aktive Strategie': 'keine', 'Profil aktiviert': 'nein' };
+    const want = { Status: 'Idle', 'Agent-Version': '1.0.0', 'Erlernte Karten': '0', 'Erlernte Spielsituationen': '0', 'Verarbeitete Lernquellen': '0', 'Gespeicherte Erkenntnisse': '0', 'Gespeichertes Wissen': '0', Lernfortschritt: '0 %', Strategieprofile: '0', 'Aktive Strategie': 'keine', 'Profil aktiviert': 'nein' };
     const bad = Object.entries(want).filter(([k, v]) => facts[k] !== v);
     check(`${label}: Profil zeigt Anfangswerte`, bad.length === 0, JSON.stringify(bad));
     if (name === 'iPad quer') await shot('lz-profil-werte.png');
@@ -657,7 +657,15 @@ try {
       }
       if (id === 'table') {
         check(`${label}: AI-Table-Statistik 0`, (await page.$$eval('.lzs-stat6 .lzs-num', (els) => els.slice(0, 5).map((e) => e.textContent))).join() === '0,0,0,0,0');
-        check(`${label}: Spielzüge und Steuerung deaktiviert`, await page.$$eval('.lzs-act, .lzs-ctrl, .lzs-setting, .lzs-brain-toggle, .lzs-seg-btn', (els) => els.length === 16 && els.every((b) => b.disabled)));
+        // ab 0.15.0 (Phase 5): AI Table angeschlossen – Start und Einstellungen bedienbar, Pause/Stopp erst im Spiel;
+        // Hit/Stand/Double/Split sind Anzeigen von Yumekos Entscheidung (keine Knöpfe für den Benutzer).
+        await page.waitForFunction(() => window.__bj.yumeko.aiTable && window.__bj.yumeko.aiTable.loaded);
+        await page.waitForTimeout(200);
+        check(`${label}: Start und Einstellungen bedienbar, Pause/Stopp gesperrt`, await page.evaluate(() => {
+          const q = (s) => document.querySelector(`[data-lzs="${s}"]`);
+          return !!q('start') && !q('start').disabled && [...document.querySelectorAll('.lzs-setting')].every((b) => !b.disabled) && (!q('pause') || q('pause').disabled) && (!q('stop') || q('stop').disabled);
+        }));
+        check(`${label}: Spielzüge sind keine Benutzer-Knöpfe`, await page.$$eval('.lzs-act', (els) => els.length === 4 && els.every((e) => e.tagName !== 'BUTTON' || e.disabled)));
         check(`${label}: keine Spielkarten auf dem Tisch`, (await page.$$('.lzs-tcard:not(.lzs-tcard--empty)')).length === 0);
       }
       if (id === 'study') {
@@ -699,7 +707,7 @@ try {
     check(`${label}: startet als Idle mit leerem Gedächtnis`, s1.snap.state.state === 'idle' && s1.snap.counts.knowledge === 0 && s1.snap.strategyProfiles === undefined && s1.snap.counts.strategyProfiles === 0);
     check(`${label}: Gedächtnis in IndexedDB`, s1.snap.storage === 'indexeddb', s1.snap.storage);
     const dbs = await page.evaluate(async () => (await indexedDB.databases()).map((d) => `${d.name}@${d.version}`).sort());
-    check(`${label}: eigene Datenbank bjassist-yumeko, App-Datenbank unverändert (v3)`, dbs.includes('bjassist-yumeko@1') && dbs.includes('bjassist@3'), dbs.join());
+    check(`${label}: eigene Datenbank bjassist-yumeko, App-Datenbank unverändert (v3)`, dbs.includes('bjassist-yumeko@2') && dbs.includes('bjassist@3'), dbs.join());
     // Gleiche Instanz in allen Lernbereichen
     const ids = [];
     for (const id of ['karten', 'table', 'study', 'brain']) {
@@ -775,7 +783,7 @@ try {
     await page.waitForSelector('.lzs-karten');
     await page.click('[data-lzs="learn"][data-id="resume"]');
     await page.waitForFunction(() => window.__bj.yumeko.cardLearning.status().total === 100, null, { timeout: 240000 });
-    await page.waitForFunction(() => window.__bj.yumeko.snapshot.state.state === 'idle' && window.__bj.yumeko.snapshot.progress === 100);
+    await page.waitForFunction(() => window.__bj.yumeko.snapshot.state.state === 'idle' && window.__bj.yumeko.cardLearning.status().total === 100); // ab 0.15.0: Gesamtfortschritt = Mittel aus Kartenlernen und AI-Table-Lernen
     await page.waitForTimeout(400);
     const fin = await page.evaluate(() => ({ s: window.__bj.yumeko.cardLearning.status(), c: window.__bj.yumeko.snapshot.counts }));
     check(`${label}: 100 %, 618 überprüft, 0 Fehler`, fin.s.stats.verified === 618 && fin.s.stats.errors === 0, JSON.stringify(fin.s.stats));
@@ -791,7 +799,7 @@ try {
     await page.click('.lzs [data-nav="lernzentrum"]');
     await page.click('.lz-tile[data-id="brain"]');
     await page.waitForSelector('.lzs-brain');
-    check(`${label}: Brain zeigt Kartenwissen`, /Card Learning Engine|Überprüft/.test(await page.textContent('[aria-label="Wissenseinträge"]')));
+    check(`${label}: Brain zeigt Kartenwissen`, /Card Learning Engine|Überprüft|Verified/i.test(await page.textContent('[aria-label="Wissenseinträge"]')));
     await page.click('.lzs-entry[data-id="0"]');
     check(`${label}: Eintrag mit Quelle Card Learning Engine`, /Card Learning Engine/.test(await page.textContent('.lzs-detail')));
     await shot('brain-gelernt-iPad-quer.png');
@@ -799,7 +807,7 @@ try {
     await page.click('.lz-profile');
     await page.waitForSelector('.lz-dialog');
     const facts = await page.$$eval('.lz-facts div', (els) => Object.fromEntries(els.map((e) => [e.querySelector('dt').textContent, e.querySelector('dd').textContent])));
-    check(`${label}: Profil zeigt echte Lernwerte`, facts['Erlernte Karten'] === '52' && facts.Lernfortschritt === '100 %' && facts['Erlernte Spielsituationen'] === '150' && facts['Erkannte Fehler'] === '0', JSON.stringify(facts));
+    check(`${label}: Profil zeigt echte Lernwerte`, facts['Erlernte Karten'] === '52' && facts['Gelernte Spielerhände'] === '100 / 100' && facts.Lernfortschritt === '50 %' /* ab 0.15.0: Mittel aus Kartenlernen (100 %) und AI Table (0 %) */ && facts['Erlernte Spielsituationen'] === '150' && facts['Erkannte Fehler'] === '0', JSON.stringify(facts));
     check(`${label}: Aktivieren bleibt gesperrt (keine Strategie in Phase 2)`, await page.$eval('.lz-activate', (b) => b.disabled));
     await page.click('.lz-dialog [data-lz="close"]');
     check(`${label}: Archiv unverändert`, await page.evaluate(() => window.__bj.archive.rounds.length) === roundsBefore);
@@ -927,6 +935,114 @@ try {
     check(`${label}: Archiv unverändert`, await page.evaluate(() => window.__bj.archive.rounds.length) === roundsBefore);
     check(`${label}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
+  }
+
+  // 20) 0.15.0: Yumeko Phasen 4–9 – AI Table (Worker, Pause, Neustart), Learning Engine, Brain-Suche,
+  //     Profilverwaltung, Gedächtnis-Sicherung; Layout auf iPad quer/hoch und iPhone
+  {
+    const label = 'Yumeko 0.15';
+    const { ctx, page, errors } = await newPage(SIZES['iPad quer']);
+    const shot = (file) => (process.env.LZ_SHOTS ? page.screenshot({ path: `${process.env.LZ_SHOTS}/${file}` }) : null);
+    await page.goto(BASE);
+    await page.waitForSelector('.screen-main');
+    await page.waitForFunction(() => window.__bj.yumeko.ready && window.__bj.yumeko.aiTable && window.__bj.yumeko.aiTable.loaded);
+    const roundsBefore = await page.evaluate(() => window.__bj.archive.rounds.length);
+    const moneyBefore = await page.evaluate(() => JSON.stringify(window.__bj.bankroll ? (window.__bj.bankroll.entries || window.__bj.bankroll.ledger || null) : null));
+    await page.click('[data-nav="lernzentrum"]');
+    await page.click('.lz-tile[data-id="table"]');
+    await page.waitForSelector('[data-lzs="start"]');
+    await page.evaluate(async () => { const t = window.__bj.yumeko.aiTable; await t.setSetting('rounds', 5000); await t.setSetting('speed', 'Max'); });
+    await page.click('[data-lzs="start"]');
+    await page.waitForFunction(() => window.__bj.yumeko.snapshot.state.state === 'playing', null, { timeout: 15000 });
+    const playingUi = await page.waitForFunction(() => { const p = document.querySelector('[data-lzs="pause"]'); return p && !p.disabled; }, null, { timeout: 10000 }).then(() => true).catch(() => false);
+    check(`${label}: Status Playing, Pause bedienbar während des Trainings`, playingUi && /^(Playing|Analyzing|Saving)$/.test(await page.evaluate(() => window.__bj.yumeko.snapshot.state.label)));
+    check(`${label}: Simulation im Web Worker`, await page.evaluate(() => window.__bj.yumeko.workers.mode) === 'worker');
+    await page.waitForFunction(() => window.__bj.yumeko.aiTable.meta.totals.rounds > 0, null, { timeout: 30000 });
+    await page.click('[data-lzs="pause"]');
+    await page.waitForFunction(() => window.__bj.yumeko.snapshot.state.state === 'paused', null, { timeout: 15000 });
+    const atPause = await page.evaluate(() => window.__bj.yumeko.aiTable.meta.totals.rounds);
+    await page.waitForTimeout(700);
+    check(`${label}: pausiert spielt nicht weiter`, await page.evaluate(() => window.__bj.yumeko.aiTable.meta.totals.rounds) === atPause, String(atPause));
+    await shot('ai-table-pausiert-iPad-quer.png');
+    // Neustart
+    await page.reload();
+    await page.waitForSelector('.screen-main');
+    await page.waitForFunction(() => window.__bj.yumeko.ready && window.__bj.yumeko.aiTable.loaded);
+    const re = await page.evaluate(async () => { const t = await window.__bj.yumeko.aiTable.openTask(); return { st: t && t.status, n: window.__bj.yumeko.aiTable.meta.totals.rounds }; });
+    check(`${label}: nach Neustart pausiert, Stand erhalten`, re.st === 'paused' && re.n === atPause, JSON.stringify(re));
+    await page.click('[data-nav="lernzentrum"]');
+    await page.click('.lz-tile[data-id="table"]');
+    await page.waitForSelector('[data-lzs="start"]');
+    check(`${label}: Fortsetzen angeboten`, /Fortsetzen/.test(await page.textContent('[data-lzs="start"]')));
+    await page.click('[data-lzs="start"]');
+    await page.waitForFunction(async () => !(await window.__bj.yumeko.aiTable.openTask()), null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__bj.yumeko.snapshot.state.state === 'idle', null, { timeout: 60000 });
+    await page.waitForTimeout(500);
+    const tot = await page.evaluate(() => window.__bj.yumeko.aiTable.meta.totals);
+    check(`${label}: genau 5000 Runden, jede unabhängig nachgeprüft`, tot.rounds === 5000 && tot.checked === 5000 && tot.checkFailed === 0, JSON.stringify(tot));
+    check(`${label}: Win+Lose+Bust+Gleichstand = Hände`, tot.win + tot.loss + tot.bust + tot.push === tot.hands);
+    const snap = await page.evaluate(() => window.__bj.yumeko.snapshot);
+    check(`${label}: Lernzentrum-Statistik aus dem AI Table`, snap.results.hands === tot.hands && snap.results.bust === tot.bust, JSON.stringify(snap.results));
+    check(`${label}: Erfahrungen gespeichert`, snap.counts.experiences > 0 && snap.counts.experiences <= 2002, String(snap.counts.experiences));
+    check(`${label}: AI Table zeigt Ergebnisse`, await page.evaluate(() => /\d/.test(document.querySelector('[data-slot="table-stats"]').textContent)));
+    check(`${label}: AI Table passt (iPad quer)`, await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1 && document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await shot('ai-table-trainiert-iPad-quer.png');
+    check(`${label}: Spielarchiv und Echtgeld unverändert`, await page.evaluate(() => window.__bj.archive.rounds.length) === roundsBefore
+      && await page.evaluate(() => JSON.stringify(window.__bj.bankroll ? (window.__bj.bankroll.entries || window.__bj.bankroll.ledger || null) : null)) === moneyBefore);
+    // Brain: Suche und Verbindungen
+    await page.click('.lzs [data-nav="lernzentrum"]');
+    await page.click('.lz-tile[data-id="brain"]');
+    await page.waitForSelector('.lzs-brain');
+    await page.fill('input[name="brain-q"]', 'gegen 10');
+    await page.waitForTimeout(600);
+    check(`${label}: Brain-Suche findet Situationen`, /gegen 10/i.test(await page.textContent('[aria-label="Wissenseinträge"]')));
+    check(`${label}: Suchfeld behält Fokus`, await page.evaluate(() => document.activeElement && document.activeElement.name === 'brain-q'));
+    const firstEntry = await page.$('.lzs-entry');
+    if (firstEntry) await firstEntry.click();
+    check(`${label}: Detail mit Herkunft und Prüfstatus`, /New|Unverified|Verified|Conflict|überprüft/i.test(await page.textContent('.lzs-detail')));
+    check(`${label}: Brain passt`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await shot('brain-suche-iPad-quer.png');
+    // Profil: ohne geprüfte Strategie nicht aktivierbar; Entwickeln antwortet ehrlich
+    await page.click('.lzs [data-nav="lernzentrum"]');
+    await page.waitForSelector('.lz-tiles');
+    check(`${label}: Aktivieren gesperrt (keine überprüfte Strategie)`, await page.evaluate(() => document.querySelector('[data-lz="toggle"]').disabled));
+    await page.click('.lz-profile');
+    await page.waitForSelector('.lz-dialog');
+    const dev = await page.$('[data-lz="develop"]');
+    check(`${label}: Profil-Dialog mit Strategieentwicklung`, !!dev);
+    if (dev) { await dev.click(); await page.waitForTimeout(1500); }
+    check(`${label}: keine Strategie ohne genug Wissen`, await page.evaluate(() => window.__bj.yumeko.snapshot.counts.strategyProfiles) === 0);
+    check(`${label}: Dialog passt`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await shot('profil-dialog-iPad-quer.png');
+    await page.click('.lz-dialog [data-lz="close"]');
+    // Einstellungen: Gedächtnis sichern
+    await page.evaluate(() => window.__bj.navigate('einstellungen'));
+    const settingsOk = await page.waitForSelector('[data-slot="brain-backup"]', { timeout: 5000 }).then(() => true).catch(() => false);
+    check(`${label}: Einstellungen zeigen Gedächtnis-Sicherung`, settingsOk);
+    if (settingsOk) {
+      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('[data-action="brain-export"]')]);
+      const file = await dl.path();
+      const data = JSON.parse(await readFile(file, 'utf8'));
+      check(`${label}: Sicherungsdatei vollständig`, data.format === 'yumeko-brain-backup' && data.counts.experiences > 0 && typeof data.checksum === 'string', JSON.stringify(data.counts));
+    }
+    check(`${label}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+    // Layout der neuen Ansichten in anderen Grössen
+    for (const name of ['iPad hoch', 'iPhone', 'iPhone quer']) {
+      const { ctx: c2, page: p2, errors: e2 } = await newPage(SIZES[name]);
+      await p2.goto(BASE);
+      await p2.waitForSelector('.screen-main');
+      await p2.click('[data-nav="lernzentrum"]');
+      await p2.click('.lz-tile[data-id="table"]');
+      await p2.waitForSelector('[data-lzs="start"]');
+      check(`${label} ${name}: AI Table ohne seitlichen Überlauf`, !(await overflow(p2)));
+      await p2.click('.lzs [data-nav="lernzentrum"]');
+      await p2.click('.lz-profile');
+      await p2.waitForSelector('.lz-dialog');
+      check(`${label} ${name}: Profil-Dialog ohne Überlauf`, !(await overflow(p2)));
+      check(`${label} ${name}: keine JavaScript-Fehler`, e2.length === 0, e2.join(' | '));
+      await c2.close();
+    }
   }
 } catch (err) {
   check('Unerwarteter Abbruch', false, err.message);

@@ -575,6 +575,10 @@ export class StudyLearning extends Emitter {
       let status;
       if (check && check.result === CHECK.VERIFIED) status = VERIFICATION.VERIFIED;
       else if (check && check.result === CHECK.REJECTED) status = VERIFICATION.REJECTED;
+      // Ab Phase 6: Strategie-Aussagen, die Yumeko in unabhängig überprüften Simulationen am
+      // AI Table bestätigt bzw. widerlegt hat, behalten dieses Ergebnis (siehe Learning Engine).
+      else if (c.simCheck && c.simCheck.result === 'verified') status = VERIFICATION.VERIFIED;
+      else if (c.simCheck && c.simCheck.result === 'conflict') status = VERIFICATION.CONFLICT;
       else {
         const open = (c.conflicts || []).filter((x) => { const o = this.index.get(x); return o && o.verification !== VERIFICATION.REJECTED; });
         status = open.length ? VERIFICATION.CONFLICT : VERIFICATION.UNVERIFIED;

@@ -444,11 +444,13 @@ test('Card Learning Engine: keine API, keine Strategie, im Offline-Speicher, Wor
   const jobs = read('js/yumeko-agent/worker-jobs.js');
   assert.match(jobs, /'karten\.unit'/);
   assert.match(jobs, /'karten\.review'/);
-  assert.match(read('js/app.js'), /installCardLearning\(yumeko\)/);
+  // ab 0.15.0 meldet system.js alle Lernmodule am selben Agent an (app.js ruft installYumekoSystem auf)
+  assert.match(read('js/app.js'), /installYumekoSystem\(yumeko\)/);
+  assert.match(read('js/yumeko-agent/system.js'), /installCardLearning\(agent[,)]/);
 });
 
-test('Version überall gleich (ab 0.14.0)', () => {
-  assert.match(read('sw.js'), /bj-assistent-v0\.14\.0/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.14\.0/);
-  assert.match(read('package.json'), /"version": "0\.14\.0"/);
+test('Version überall gleich (ab 0.15.0)', () => {
+  assert.match(read('sw.js'), /bj-assistent-v0\.15\.0/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.0/);
+  assert.match(read('package.json'), /"version": "0\.15\.0"/);
 });

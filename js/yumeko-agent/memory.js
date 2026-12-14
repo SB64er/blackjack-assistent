@@ -36,6 +36,12 @@ export const CATEGORIES = Object.freeze({
   'strategy-profile': { store: 'strategies', label: 'Strategieprofil' }
 });
 export const KNOWLEDGE_STORES = ['knowledge', 'experiences', 'sources', 'strategies'];
+/** Weitere Bereiche desselben Gedächtnisses (ab Phase 4, DB-Version 2). */
+export const BRAIN_STORES = ['links', 'journal', 'stats'];
+/** Höchstzahl gespeicherter früherer Stände je Eintrag (ältere werden zusammengefasst). */
+export const HISTORY_LIMIT = 20;
+/** Höchstzahl Einträge im Wissensverlauf (Journal). */
+export const JOURNAL_LIMIT = 5000;
 
 /** Überprüfungsstatus eines Eintrags. */
 export const VERIFICATION = Object.freeze({
@@ -182,25 +188,114 @@ export class YumekoMemory {
   }
 
   /** Eintrag aktualisieren: Versionsstand +1, früherer Stand kommt in die Historie. */
-  async update(category, id, { content, verification, origin } = {}) {
+  async update(category, id, { content, verification, origin, reason = null, by = null, history = true } = {}) {
     this._guard();
     const store = this._store(category);
     const old = await this.backend.get(store, id);
     if (!old) throw new MemoryError(`Eintrag ${id} nicht gefunden.`, 'missing');
+    const at = this.now();
+    // Ab Phase 9: höchstens HISTORY_LIMIT frühere Stände (ältere werden gezählt, nicht gespeichert),
+    // damit häufig aktualisierte Einträge (z. B. Lernstatistik) den Speicher nicht füllen.
+    let hist = [...(old.history || [])];
+    if (history) hist.push({ revision: old.revision, updatedAt: old.updatedAt, content: old.content, verification: old.verification, ...(reason ? { reason } : {}) });
+    const dropped = Math.max(0, hist.length - HISTORY_LIMIT);
+    if (dropped) hist = hist.slice(dropped);
     const next = {
       ...old,
       content: content === undefined ? old.content : clone(content),
       verification: verification || old.verification,
       origin: origin ? { ...origin } : old.origin,
-      updatedAt: this.now(),
+      updatedAt: at,
       revision: old.revision + 1,
-      history: [...(old.history || []), { revision: old.revision, updatedAt: old.updatedAt, content: old.content, verification: old.verification }]
+      history: hist,
+      ...(dropped || old.historyDropped ? { historyDropped: (old.historyDropped || 0) + dropped } : {})
     };
     const errors = validateRecord(next);
     if (errors.length) throw new MemoryError(`Wissen nicht aktualisiert: ${errors.join(' ')}`, 'invalid');
     await this.backend.put(store, next);
+    if (next.verification !== old.verification || reason) {
+      await this.journal({ recordId: id, category, action: next.verification !== old.verification ? 'verification' : 'update', from: old.verification, to: next.verification, revision: next.revision, reason, by });
+    }
     this._changed({ type: 'update', category, id });
     return clone(next);
+  }
+
+  /** Viele neue Einträge auf einmal speichern (eine Transaktion, eine Änderungsmeldung). */
+  async addMany(category, items) {
+    this._guard();
+    if (!items.length) return 0;
+    const at = this.now();
+    const store = CATEGORIES[category] ? CATEGORIES[category].store : null;
+    if (!store) throw new MemoryError(`Unbekannte Kategorie: ${category}`, 'category');
+    const records = items.map(({ content, origin, verification = VERIFICATION.UNVERIFIED, id }) => {
+      const r = { id: id || newId(category.slice(0, 3)), category, content: clone(content), origin: origin ? { ...origin } : null, createdAt: at, updatedAt: at, verification, revision: 1, schema: MEMORY_SCHEMA_VERSION, history: [] };
+      const errors = validateRecord(r);
+      if (errors.length) throw new MemoryError(`Wissen nicht gespeichert: ${errors.join(' ')}`, 'invalid');
+      return r;
+    });
+    await this.backend.putMany(store, records);
+    this._changed({ type: 'add-many', category, count: records.length });
+    return records.length;
+  }
+
+  /** Wissensverlauf (Phase 4): Änderung, Korrektur oder Überprüfung dokumentieren. */
+  async journal(entry) {
+    if (this.readOnly || !this.backend.put) return null;
+    const e = { id: newId('jr'), at: this.now(), ...entry };
+    try {
+      await this.backend.put('journal', e);
+      this._journalWrites = (this._journalWrites || 0) + 1;
+      if (this._journalWrites % 200 === 0) await this._pruneJournal();
+    } catch (err) {
+      // Ältere Datenbank ohne Journal (z. B. von einer neueren App geöffnet): nicht abbrechen.
+      console.warn('[yumeko] Wissensverlauf nicht gespeichert', err);
+      return null;
+    }
+    return e;
+  }
+
+  async _pruneJournal() {
+    const n = await this.backend.count('journal');
+    if (n <= JOURNAL_LIMIT) return;
+    const all = await this.backend.all('journal');
+    all.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    await this.backend.deleteMany('journal', all.slice(0, n - JOURNAL_LIMIT).map((e) => e.id));
+  }
+
+  /** Verlauf eines Eintrags (neueste zuerst). */
+  async journalFor(recordId, limit = 50) {
+    try {
+      const list = await this.backend.byIndex('journal', 'recordId', recordId);
+      return list.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit);
+    } catch { return []; }
+  }
+
+  /**
+   * Schutz vor beschädigten Einträgen (Phase 9): ungültige Einträge werden nicht gelöscht,
+   * sondern in die Quarantäne verschoben (mit Fehlerbeschreibung) – dort bleiben sie erhalten.
+   */
+  async checkIntegrity() {
+    const out = { checked: 0, quarantined: 0, errors: [] };
+    if (this.readOnly) return out;
+    for (const store of KNOWLEDGE_STORES) {
+      const list = await this.backend.all(store);
+      const bad = [];
+      for (const r of list) {
+        out.checked += 1;
+        const errors = validateRecord(r);
+        if (r && CATEGORIES[r.category] && CATEGORIES[r.category].store !== store) errors.push('Eintrag liegt im falschen Speicherbereich.');
+        if (errors.length) bad.push({ r, errors });
+      }
+      for (const { r, errors } of bad) {
+        const key = r && r.id != null ? String(r.id) : newId('bad');
+        await this.backend.put('quarantine', { id: `${store}:${key}`, at: this.now(), store, errors, record: r });
+        if (r && r.id != null) await this.backend.delete(store, r.id);
+        out.quarantined += 1;
+        out.errors.push(`${key}: ${errors.join(' ')}`);
+      }
+    }
+    if (out.quarantined) this._changed({ type: 'quarantine', count: out.quarantined });
+    return out;
   }
 
   /** Entfernen ist nur für spätere Korrekturen gedacht; es protokolliert der Aufrufer. */
@@ -241,7 +336,9 @@ export class YumekoMemory {
   /** Gesamtes Gedächtnis als JSON (für spätere Sicherung/Export). */
   async exportAll() {
     const out = { format: 'yumeko-memory', schema: this.schemaVersion, exportedAt: this.now(), stores: {} };
-    for (const s of KNOWLEDGE_STORES) out.stores[s] = await this.backend.all(s);
+    for (const s of [...KNOWLEDGE_STORES, ...BRAIN_STORES]) {
+      try { out.stores[s] = await this.backend.all(s); } catch { out.stores[s] = []; }
+    }
     return out;
   }
 }

@@ -6,8 +6,10 @@
 // erzeugt keine weitere Instanz.
 //
 // Phase 1: technisches Fundament. Phase 2: Lernmodul "Kartenlernen" (karten/card-learning.js)
-// meldet sich über installCardLearning() an. Keine Strategien, keine automatischen
-// Entscheidungen und kein vorgegebenes Wissen.
+// meldet sich über installCardLearning() an. Phase 3: Study. Ab Phase 4–8 (installYumekoSystem):
+// Brain (Wissensmanagement), AI Table (Simulation), Learning Engine, Strategy Engine und
+// Profilverwaltung – alle am selben Agent, im selben Gedächtnis. Kein vorgegebenes Wissen und
+// keine vorgefertigte Strategie: Alles entsteht aus Yumekos eigenen Lernprozessen.
 import { Emitter } from '../core/events.js';
 import { IDENTITY, AGENT_VERSION, describeIdentity } from './identity.js';
 import { openYumekoBackend } from './storage.js';
@@ -109,6 +111,8 @@ export class YumekoAgent extends Emitter {
       this.learning.onChange(() => this.refresh());
       await this.refresh();
       this.emit('ready', this.snapshot);
+      // Phase 9: beschädigte Einträge beim Start in die Quarantäne (blockiert den Start nicht).
+      if (!this.memory.readOnly) this.memory.checkIntegrity().then((r) => { if (r.quarantined) this.log.add(LOG_TYPES.ERROR, `${r.quarantined} beschädigte(r) Eintrag/Einträge in Quarantäne verschoben (nicht gelöscht).`, r); }).catch((err) => console.warn('[yumeko] Integritätsprüfung', err));
       return this.snapshot;
     } catch (err) {
       console.error('[yumeko] Start fehlgeschlagen', err);
@@ -176,9 +180,13 @@ export class YumekoAgent extends Emitter {
     const lists = emptyLists();
     for (const c of Object.keys(CATEGORIES)) lists[c] = byCategory[c] ? await this.memory.list(c, { limit: LIST_LIMIT }) : [];
     const sourcesProcessed = lists.source.filter((s) => s.content && s.content.status === 'done').length;
-    const results = resultsFrom(lists.experience);
+    // Ab Phase 5: Spielergebnisse aus den Gesamtzählern des AI Table (alle tatsächlich gespielten
+    // Hände; einzelne Erfahrungen werden nur begrenzt aufbewahrt, die Zähler vollständig).
+    const table = this.aiTable && this.aiTable.loaded ? this.aiTable : null;
+    const results = table ? pick(table.meta.totals) : resultsFrom(lists.experience);
+    const tableRk = table ? table.rulesKey : null;
     const active = byCategory['strategy-profile'] ? await this.strategies.active() : null;
-    const canActivate = byCategory['strategy-profile'] ? await this.strategies.hasActivatable() : false;
+    const canActivate = byCategory['strategy-profile'] ? await this.strategies.hasActivatable(tableRk) : false;
     const open = await this.tasks.open();
     this.lists = lists;
     this.snapshot = {
@@ -203,8 +211,11 @@ export class YumekoAgent extends Emitter {
       // Lernfortschritt: von den Lernmodulen gemessen (Phase 2: Kartenlernen). Ohne Lernmodul 0 %.
       progress: this.learning.progress(),
       activeStrategy: active ? active.content.name : null,
+      activeProfileId: active ? active.id : null,
+      activeCompatible: !!(active && (!tableRk || active.content.rulesKey === tableRk)),
       profileActive: !!active,
       canActivate,
+      tableRulesKey: tableRk,
       availability: this.learning.availability(),
       tasks: { open: open.length, running: this.tasks.current ? this.tasks.current.task.id : null }
     };
@@ -218,6 +229,33 @@ export class YumekoAgent extends Emitter {
     return true;
   }
 
+  /**
+   * iPad/iOS pausiert Web-Apps im Hintergrund. Statt eine Hintergrundaktivität vorzutäuschen, wird
+   * die laufende Aufgabe ehrlich pausiert und beim Zurückkehren fortgesetzt. (Kartenlernen und
+   * Study haben dafür eigene, ältere Regeln – sie sind hier ausgenommen.)
+   */
+  watchVisibility(doc = globalThis.document, types = (t) => /^(table|lernen|strategie|brain)\./.test(t)) {
+    if (!doc || typeof doc.addEventListener !== 'function' || this._visibility) return;
+    this._visibility = true;
+    let autoPaused = null;
+    doc.addEventListener('visibilitychange', async () => {
+      try {
+        await this.init();
+        if (doc.visibilityState === 'hidden') {
+          const cur = this.tasks && this.tasks.current;
+          if (cur && types(cur.task.type) && await this.tasks.pause(cur.task.id)) {
+            autoPaused = cur.task.id;
+            await this.log.add(LOG_TYPES.TASK, `${cur.task.title} pausiert: App im Hintergrund.`);
+          }
+        } else if (autoPaused) {
+          const id = autoPaused;
+          autoPaused = null;
+          await this.tasks.resume(id);
+        }
+      } catch (err) { console.warn('[yumeko] Hintergrundwechsel', err); }
+    });
+  }
+
   /** Technischer Selbsttest (keine Lernfunktion): Speicher lesbar, Worker erreichbar. */
   async selfCheck() {
     await this.init();
@@ -227,6 +265,8 @@ export class YumekoAgent extends Emitter {
     return out;
   }
 }
+
+const pick = (t) => ({ hands: t.hands || 0, win: t.win || 0, loss: t.loss || 0, bust: t.bust || 0, push: t.push || 0 });
 
 function emptyLists() {
   return Object.fromEntries(Object.keys(CATEGORIES).map((c) => [c, []]));

@@ -1,11 +1,14 @@
 // Yumeko › Rechenaufgaben für den Web Worker.
 // Phase 1: technische Prüfung (ping). Phase 2: Card Learning Engine (Berechnen + unabhängig
 // Prüfen einer Lerneinheit, Wiederholung gespeicherter Einträge). Phase 3: Study Learning Engine
-// (Textanalyse und Wissensextraktion eines Textabschnitts).
+// (Textanalyse und Wissensextraktion eines Textabschnitts). Phase 5–7: AI-Table-Simulation,
+// unabhängige Prüfungen der Learning Engine, Strategietests und -vergleiche.
 // Die gleichen Funktionen laufen ohne Worker-Unterstützung im Hauptthread (Ausweichlösung).
-// Keine Strategien.
+// Keine vorgefertigten Strategien: Entscheidungen kommen nur aus Yumekos eigenen Lerndaten.
 import { learnUnit, compute, verify } from './karten/curriculum.js';
 import { analyzeSegments } from './study/knowledge-extractor.js';
+import { runRounds } from './table/blackjack-sim.js';
+import { testStrategy, pairedCompare } from './strategy-engine/strategy-test.js';
 
 export const JOBS = {
   /** Technische Verbindungsprüfung. */
@@ -25,7 +28,26 @@ export const JOBS = {
   }),
 
   /** Phase 3: Textabschnitt analysieren, relevantes Wissen erkennen und kategorisieren. */
-  'study.analyze': ({ segments }) => analyzeSegments({ segments })
+  'study.analyze': ({ segments }) => analyzeSegments({ segments }),
+
+  /** Phase 5: Runden am AI Table spielen (Entscheidungen nur aus sichtbaren Informationen). */
+  'table.run': (p) => runRounds(p),
+
+  /** Phase 6: Situation unabhängig prüfen – je Aktion eigene Startwerte, erste Entscheidung vorgegeben. */
+  'learning.verify': ({ rules, cell, actions, beliefs, cells, rounds, seed }) => {
+    const [state, up] = cell.split(':');
+    const out = {};
+    actions.forEach((a, i) => {
+      const r = runRounds({ rules, rngState: (seed + i * 7919) >>> 0, policySpec: { kind: 'greedy', cells, beliefs }, rounds, bet: 1, scenarios: [{ state, up }], firstAction: { [cell]: a }, keepRounds: false, cellStats: true });
+      const x = r.cells[cell] && r.cells[cell][a];
+      if (x) out[a] = x;
+    });
+    return out;
+  },
+
+  /** Phase 7: unabhängiger Strategietest und gepaarter Vergleich. */
+  'strategy.test': (p) => testStrategy(p),
+  'strategy.compare': (p) => pairedCompare(p)
 };
 
 export async function runJob(name, payload) {

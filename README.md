@@ -583,3 +583,35 @@ bestehenden Brain (IndexedDB `bjassist-yumeko`, Agent Core aus Phase 1). Agent-V
   Brain-Listen scrollen. Profil-Fenster zeigt echte Lernzahlen.
 - Tests: `tests/phase13.test.mjs` (unabhängige Sollwerte, u. a. veröffentlichte Dealer-Tabelle), Browser-Test Abschnitt 18.
 - Sicherung vor Phase 2: Branch `sicherung/v0.12.0` und ZIP im Projektordner `sicherung/`.
+
+## Version 0.15.0 – Yumeko Phasen 4–9 (Agent-Version 1.0.0)
+
+Yumeko lernt am **AI Table** aus eigener Erfahrung, verwaltet ihr Wissen im **Brain**, entwickelt daraus
+**eigene Strategieversionen** und prüft sie unabhängig. Alles lokal, ohne API, ohne Server, 0 CHF.
+Es gibt **keine vorgegebene Strategie**: Entscheidungen entstehen nur aus Yumekos Spielerfahrung.
+
+- **Phase 4 – Brain** (`js/yumeko-agent/brain/`): 11 Wissensarten, Prüfzustände New / Unverified / Verified /
+  Conflict / Rejected („Verified“ nur mit Prüfnachweis), Verbindungen, Widerspruchserkennung (Lernmaterial ↔
+  Erfahrung), Suche, Wissensverlauf mit Begründung, Integritätsprüfung (beschädigte Einträge in Quarantäne).
+- **Phase 5 – AI Table** (`js/yumeko-agent/table/`): virtueller Dealer, Kartenschuh 1–8 Decks (Mischen bei 75 %),
+  6 Regelvarianten (S17/H17, 3:2/6:5, DAS), Peek, einmal Teilen, Sim-Geld. Start/Pause/Stop/Fortsetzen, Tempo
+  1×/5×/20×/Max, Anzahl Runden, Modi Free Play / Learning / Scenario / Strategy Test. Yumeko sieht nur eigene
+  Karten und die offene Dealerkarte. Jede Runde wird mit einem zweiten, unabhängigen Rechenweg nachgeprüft
+  (`round-check.js`). Lose und Bust werden getrennt gezählt (keine Doppelzählung).
+- **Phase 6 – Learning Engine** (`js/yumeko-agent/learning/`): Reinforcement Learning (Monte-Carlo mit
+  „Exploring Starts“). Entscheidungsqualität wird statistisch bewertet, nicht am Ausgang der Hand. Eine
+  Einschätzung wechselt erst bei gesichertem Unterschied (z ≥ 2, je Aktion ≥ 60 Fälle). Unabhängige Prüfung mit
+  eigenen Zufallszahlen; Abgleich mit dem Kartenwissen aus Phase 2.
+- **Phase 7 – Strategy Engine** (`js/yumeko-agent/strategy-engine/`): Strategieversionen aus Yumekos
+  Einschätzungen, Test mit getrennten Zufallszahlen (Training ≠ Test), Erwartungswert mit 95-%-Intervall,
+  Schwachstellen, gepaarter Vergleich mit der Vorversion. Kriterien für „überprüft“: alle 360 Situationen,
+  ≥ 75 % der gespielten Entscheidungen unabhängig bestätigt, ≤ 2 % mit Widerspruch, Intervall ±0,03, ≥ 40 000
+  Testrunden, nicht schlechter als die letzte überprüfte Version. Keine Gewinngarantie.
+- **Phase 8 – Yumeko Profil**: im Profil-Fenster des Lernzentrums Versionen entwickeln, ansehen, prüfen,
+  vergleichen, wiederherstellen, deaktivieren und aktivieren. „Yumeko Profil aktivieren“ nur mit überprüfter,
+  zu den Tischregeln passender Version. Neues Lernen überschreibt das aktive Profil nie.
+- **Phase 9 – Optimierung**: Rechnen im Web Worker, Checkpoints und Fortsetzen nach Neustart, Pause im
+  Hintergrund (iPad), IndexedDB `bjassist-yumeko` Version 2 (nur neue Bereiche), Erfahrungen begrenzt auf die
+  letzten 2000 Runden (Statistik bleibt vollständig), Gedächtnis sichern / einlesen in den Einstellungen
+  (nur zusammenführen, mit Prüfsumme).
+- Tests: `tests/phase15.test.mjs`, Browser-Test Abschnitt 20. Sicherung: Branch `sicherung/v0.14.0` und ZIP.

@@ -1504,3 +1504,54 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
 /* 0.14.0: Einstellungen › Yumeko Study – Sprachmodell (optional) */
 .row-input { flex: 1; max-width: 62%; min-width: 0; min-height: 40px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); padding: 0 10px; font: 400 16px var(--font); text-align: right; }
 [data-slot="llm"] .row .btn--small { margin: 6px 0; }
+
+/* ===== 0.15.0: Yumeko AI Table, Brain, Profilverwaltung ===== */
+.lzs-settings--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.lzs-settings--5 .lzs-setting { padding: 8px 10px; }
+.lzs-settings--5 .lzs-setting-val { font-size: 14px; white-space: normal; line-height: 1.2; }
+.lzs-setting:disabled { opacity: .55; cursor: default; }
+.lzs-act { display: inline-flex; align-items: center; justify-content: center; }
+.lzs-act.is-on { background: rgba(52,211,153,.18); border-color: #34D399; color: #A7F3D0; }
+.lzs-tcard.is-red { color: #DC2626; }
+.lzs-tsplit { color: #6B7280; font-weight: 700; align-self: center; padding: 0 2px; }
+.lzs-result.is-win { color: #6EE7B7; }
+.lzs-result.is-loss { color: #FCA5A5; }
+.lzs-result.is-push { color: #93C5FD; }
+.lzs-loglist { min-height: 0; overflow: hidden; }
+.lzs-controls .notice { margin-top: 4px; }
+.lzs-brain-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lzs-btn-sm { min-height: 36px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font: 600 13px var(--font); cursor: pointer; }
+.lzs-btn-sm:disabled { opacity: .5; cursor: default; }
+.lzs-vfilter { margin-bottom: 4px; }
+.lzs-vfilter .lzs-seg-btn { font-size: 12px; padding: 0 8px; }
+.lzs-links { display: flex; flex-direction: column; gap: 6px; }
+.lzs-link { display: flex; flex-direction: column; gap: 2px; font-size: 13px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.03); }
+.lzs-link b { font-weight: 600; }
+.lzs-link .is-contra { color: #FCA5A5; }
+.lzs-link .is-support { color: #6EE7B7; }
+.lzs-entries-scroll { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.lzs-detail { overflow-y: auto; }
+.lz-profiles { display: flex; flex-direction: column; gap: 10px; }
+.lz-prof { border: 1px solid #2E333C; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: #161A20; }
+.lz-prof.is-active { border-color: #34D399; }
+.lz-prof-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.lz-prof-name { font-weight: 700; font-size: 15px; }
+.lz-prof-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: rgba(255,255,255,.06); white-space: nowrap; }
+.lz-prof-badge.is-verified { color: #6EE7B7; background: rgba(52,211,153,.12); }
+.lz-prof-badge.is-rejected { color: #FCA5A5; background: rgba(248,113,113,.12); }
+.lz-prof-badge.is-conflict { color: #FDBA74; background: rgba(251,146,60,.12); }
+.lz-prof-meta { font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.lz-prof-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.lz-prof-btns button { min-height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid #2E333C; background: transparent; color: var(--text); font: 600 13px var(--font); cursor: pointer; }
+.lz-prof-btns button:disabled { opacity: .45; cursor: default; }
+.lz-prof-detail { font-size: 13px; color: var(--text-2); display: flex; flex-direction: column; gap: 4px; }
+.lz-prof-detail ul { margin: 0; padding-left: 18px; }
+.lz-section-title { font-size: 12px; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin-top: 4px; }
+.lz-dev { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.lz-dev button { min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid #A78BFA; background: rgba(167,139,250,.12); color: #DDD6FE; font: 600 14px var(--font); cursor: pointer; }
+.lz-dev button:disabled { opacity: .5; cursor: default; }
+.lz-note { font-size: 13px; color: var(--text-2); line-height: 1.45; margin: 0; }
+@media (max-width: 900px) {
+  .lzs-settings--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.lzs-linkbtn { border: 0; background: none; color: #93C5FD; font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
