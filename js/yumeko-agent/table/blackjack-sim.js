@@ -55,7 +55,7 @@ export function rulesKey(r) {
 }
 
 export function rulesFromKey(key) {
-  const m = /^(\d)d-(s17|h17)-(32|65)-(das|nodas)$/.exec(String(key));
+  const m = /^([1-8])d-(s17|h17)-(32|65)-(das|nodas)$/.exec(String(key));
   if (!m) return null;
   const preset = `${m[2]}-${m[3]}-${m[4]}`;
   return RULE_PRESETS.some((p) => p.id === preset) ? tableRules({ decks: Number(m[1]), preset }) : null;
