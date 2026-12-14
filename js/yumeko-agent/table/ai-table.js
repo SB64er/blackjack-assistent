@@ -30,13 +30,13 @@ export const MODES = Object.freeze({
   test: { label: 'Strategy Test', text: 'Unabhängiger Test eines Strategieprofils (fliesst nicht ins Lernen ein).' }
 });
 export const SPEEDS = Object.freeze({ '1×': { batch: 1, delay: 1100 }, '5×': { batch: 1, delay: 220 }, '20×': { batch: 4, delay: 160 }, Max: { batch: 500, delay: 0 } });
-export const ROUND_OPTIONS = Object.freeze([100, 500, 1000, 5000, 10000, 50000, 100000]);
+export const ROUND_OPTIONS = Object.freeze([100, 500, 1000, 5000, 10000, 50000, 100000, 250000, 500000, 1000000]);
 export const CAPITAL_OPTIONS = Object.freeze([1000, 5000, 10000, 100000, 1000000]);
 export const DECK_OPTIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
 export const BET = 10;                    // Grundeinsatz in Sim-Geld
 export const EXPERIENCE_LIMIT = 2000;     // so viele einzelne Runden bleiben als Erfahrung gespeichert
 export const ANALYZE_EVERY = 2000;        // Runden zwischen zwei Auswertungen (Learning Engine)
-export const MAX_ROUNDS_PER_TASK = 100000;
+export const MAX_ROUNDS_PER_TASK = 1000000;
 const MAX_TICK_MS = 5000;
 const LOG_SIZE = 12;
 const BANKROLL_POINTS = 240;

@@ -126,7 +126,7 @@ test('Navigation: vier Unterseiten als Ansichten, Kacheln öffnen sie', () => {
 test('Offline: alle neuen Dateien im Service Worker, Version 0.15.0', () => {
   const sw = read('sw.js');
   for (const f of NEW_FILES) assert.ok(sw.includes(`'./${f}'`), `${f} offline verfügbar`);
-  assert.match(sw, /bj-assistent-v0\.15\.1/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.1/);
-  assert.match(read('package.json'), /"version": "0\.15\.1"/);
+  assert.match(sw, /bj-assistent-v0\.15\.2/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.2/);
+  assert.match(read('package.json'), /"version": "0\.15\.2"/);
 });

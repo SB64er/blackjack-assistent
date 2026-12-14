@@ -527,9 +527,9 @@ test('Lernzentrum-Daten: AI Table und Brain zeigen echte, anfangs leere Werte', 
 });
 
 test('Version überall gleich (ab 0.15.0), Agent 1.0.0', async () => {
-  assert.match(read('sw.js'), /bj-assistent-v0\.15\.1/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.1/);
-  assert.match(read('package.json'), /"version": "0\.15\.1"/);
+  assert.match(read('sw.js'), /bj-assistent-v0\.15\.2/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.2/);
+  assert.match(read('package.json'), /"version": "0\.15\.2"/);
   assert.match(read('js/yumeko-agent/identity.js'), /AGENT_VERSION = '1\.0\.0'/);
   assert.equal((read('js/app.js').match(/getYumeko\(\)/g) || []).length, 1, 'genau eine Yumeko-Instanz');
 });

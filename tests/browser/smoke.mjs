@@ -69,7 +69,7 @@ try {
     check(`${name}: Kamera-Ansicht ohne Überlauf`, !(await overflow(page)));
     await page.click('[data-nav="haupt"]');
     await page.click('[data-nav="einstellungen"]');
-    check(`${name}: Version 0.15.1 angezeigt`, (await page.textContent('.footnote')).includes('0.15.1'));
+    check(`${name}: Version 0.15.2 angezeigt`, (await page.textContent('.footnote')).includes('0.15.2'));
     check(`${name}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -150,7 +150,7 @@ try {
     check('Service Worker: übernimmt beim ersten Start', controlled);
     const offlineVersion = await page.waitForFunction(() => window.__bj.updates.offlineVersion, null, { timeout: 5000 })
       .then((h) => h.jsonValue()).catch(() => null);
-    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.15.1', String(offlineVersion));
+    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.15.2', String(offlineVersion));
     await ctx.setOffline(true);
     await page.reload();
     const ok = await page.waitForSelector('.screen-main', { timeout: 5000 }).then(() => true).catch(() => false);
@@ -1049,7 +1049,7 @@ try {
     check(`${label}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
     // Layout der neuen Ansichten in anderen Grössen
-    for (const name of ['iPad hoch', 'iPhone', 'iPhone quer']) {
+    for (const name of ['iPad quer', 'iPad Pro quer', 'iPad hoch', 'iPhone', 'iPhone quer']) {
       const { ctx: c2, page: p2, errors: e2 } = await newPage(SIZES[name]);
       await p2.goto(BASE);
       await p2.waitForSelector('.screen-main');
@@ -1057,6 +1057,17 @@ try {
       await p2.click('.lz-tile[data-id="table"]');
       await p2.waitForSelector('[data-lzs="start"]');
       check(`${label} ${name}: AI Table ohne seitlichen Überlauf`, !(await overflow(p2)));
+      // 0.15.2: Rundenauswahl bis 1'000'000 – per Antippen erreichbar, Wert passt in den Knopf
+      const roundsBtn = '[data-lzs="setting"][data-id="rounds"]';
+      const roundsSeen = [];
+      for (let i = 0; i < 12 && !/^1.000.000$/.test(roundsSeen[roundsSeen.length - 1] || ''); i++) {
+        await p2.click(roundsBtn);
+        await p2.waitForTimeout(60);
+        roundsSeen.push((await p2.textContent(`${roundsBtn} .lzs-setting-val`)).trim());
+      }
+      check(`${label} ${name}: Runden 250'000, 500'000 und 1'000'000 wählbar`, ['250.000', '500.000', '1.000.000'].every((v) => roundsSeen.some((x) => x.replace(/['’]/g, '.') === v)), roundsSeen.join(', '));
+      check(`${label} ${name}: 1'000'000 passt in den Knopf`, await p2.evaluate((sel) => { const el = document.querySelector(`${sel} .lzs-setting-val`); const b = document.querySelector(sel); return el.scrollWidth <= el.clientWidth + 1 && b.scrollWidth <= b.clientWidth + 1; }, roundsBtn) && !(await overflow(p2)));
+      if (process.env.LZ_SHOTS) await p2.screenshot({ path: `${process.env.LZ_SHOTS}/table-1mio-${name.replace(/ /g, '-')}.png` });
       await p2.click('.lzs [data-nav="lernzentrum"]');
       await p2.click('.lz-profile');
       await p2.waitForSelector('.lz-dialog');
