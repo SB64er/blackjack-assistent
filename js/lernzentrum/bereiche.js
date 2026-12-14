@@ -29,7 +29,7 @@ const fmtDate = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('de-CH');
 };
-const VERIFY_TEXT = { new: 'Neu – Prüfung ausstehend', unverified: 'Nicht überprüft', verified: 'Überprüft', conflict: 'Widerspruch', rejected: 'Widerlegt', outdated: 'Veraltet' };
+const VERIFY_TEXT = { new: 'New – Prüfung ausstehend', unverified: 'Unverified – nicht überprüft', verified: 'Verified – überprüft', conflict: 'Conflict – Widerspruch', rejected: 'Rejected – widerlegt', outdated: 'Veraltet' };
 const textOf = (c) => (c == null ? '' : typeof c === 'string' ? c : (c.text || c.title || c.name || ''));
 
 /** Hinweis für deaktivierte Funktionen. */
@@ -132,32 +132,92 @@ export function formatLearnTime(ms) {
 
 // ---------- AI Table ----------
 
-/** Zustand des virtuellen Trainingstischs (Sim-Geld, kein Echtgeld). Leer: kein Training. */
+const OUT_TEXT = { win: 'Win', loss: 'Lose', bust: 'Bust', push: 'Gleichstand' };
+const ACT_LABEL = { stand: 'Stand', hit: 'Hit', double: 'Double', split: 'Split' };
+const ACT_DE = { stand: 'Stehen', hit: 'Ziehen', double: 'Verdoppeln', split: 'Teilen' };
+const MODE_LABEL = { learning: 'Learning', free: 'Free Play', scenario: 'Scenario', test: 'Strategy Test' };
+export const TABLE_SPEEDS = Object.freeze(['1×', '5×', '20×', 'Max']);
+
+function cellText(cell) {
+  if (!cell) return '';
+  const [s, u] = cell.split(':');
+  const m = /^([HSP])(\w+)$/.exec(s);
+  const st = !m ? s : m[1] === 'P' ? `Paar ${m[2] === 'A' ? 'Asse' : m[2]}` : `${m[1] === 'H' ? 'Hart' : 'Soft'} ${m[2]}`;
+  return `${st} gegen ${u === 'A' ? 'Ass' : u}`;
+}
+
+/**
+ * Zustand des virtuellen Trainingstischs (Sim-Geld, kein Echtgeld). Ab 0.15.0 (Phase 5) vollständig
+ * aus Yumekos AI Table (agent.aiTable): tatsächlich gespielte Runden, Gesamtzähler, Lernstand.
+ */
 export function tableState(agent = null) {
   const t = {
     running: 'stopped',                          // 'running' | 'paused' | 'stopped'
-    hand: null,                                  // später: { no, of }
+    hand: null,                                  // { no, of }
     dealer: { cards: [], total: null },
     player: { cards: [], label: null },
-    result: null,                                // später: { tone, text }
+    result: null,                                // { tone, text }
     credit: null, bet: null,
-    settings: { hands: null, decks: null, capital: null, rules: null },
+    settings: { hands: null, decks: null, capital: null, rules: null, mode: null },
     stats: { hands: 0, win: 0, loss: 0, bust: 0, push: 0 },
-    bankroll: [],                                // Verlauf Sim-Geld
-    decision: null,                              // später: { hand, title, reason }
-    log: [],                                     // später: [{ ok, text, hand }]
+    bankroll: [],                                // Verlauf Sim-Geld (aktuelle/letzte Einheit)
+    decision: null,                              // { hand, title, reason }
+    log: [],                                     // [{ ok, text, hand }]
     errors: 0, progress: 0,
-    saveToBrain: false
+    saveToBrain: false,
+    speed: null, mode: null, lastAction: null, learn: null, live: null, loaded: false, open: false
   };
   if (!agent || !agent.ready) return t;
-  // Tatsächliche Spielergebnisse und Zustand aus dem Agent Core.
   t.stats = { ...agent.snapshot.results };
   const st = stateOf(agent).state;
   if (st === 'playing') t.running = 'running';
   else if (st === 'paused' && runningTaskArea(agent) === 'table') t.running = 'paused';
   t.progress = agent.snapshot.progress || 0;
+  const at = agent.aiTable;
+  if (!at || !at.loaded) return t;
+  const s = at.status();
+  t.loaded = true;
+  t.settings = { hands: s.settings.rounds.toLocaleString('de-CH'), decks: s.settings.decks, capital: s.settings.capital.toLocaleString('de-CH'), rules: s.rules.label.replace(/^\d+ Decks? · /, ''), mode: MODE_LABEL[s.settings.mode] };
+  t.mode = s.settings.mode;
+  t.speed = s.settings.speed;
+  t.saveToBrain = !!s.settings.saveToBrain;
+  t.stats = { hands: s.totals.hands, win: s.totals.win, loss: s.totals.loss, bust: s.totals.bust, push: s.totals.push };
+  t.errors = s.totals.errors;
+  t.learn = s.learn;
+  t.progress = s.learn ? s.learn.progress : 0;
+  t.live = s.live;
+  const cur = agent.tasks && agent.tasks.current;
+  const mine = cur && cur.task.type === 'table.training';
+  if (s.task) {
+    t.open = true;
+    t.running = mine || s.task.status === 'queued' || s.task.status === 'running' ? 'running' : (s.task.status === 'paused' ? 'paused' : 'stopped');
+  } else t.running = 'stopped';
+  const sess = s.session;
+  if (sess) {
+    t.hand = { no: sess.rounds, of: sess.target };
+    t.credit = Math.round(sess.credit).toLocaleString('de-CH');
+    t.bet = 10;
+    t.bankroll = sess.bankroll || [];
+  }
+  const last = s.last;
+  if (last) {
+    t.dealer = { cards: last.dealer, total: last.dealerBlackjack ? 'BJ' : last.dealerTotal > 21 ? `${last.dealerTotal} Bust` : last.dealerTotal };
+    t.player = { cards: last.hands.flatMap((h, i) => (i ? ['|', ...h.cards] : h.cards)), label: last.hands.map((h) => (h.blackjack ? 'BJ' : h.total > 21 ? `${h.total} Bust` : h.total)).join(' / ') };
+    const net = last.net;
+    t.result = { tone: net > 0 ? 'win' : net < 0 ? 'loss' : 'push', text: `Runde ${last.no}: ${last.hands.map((h) => OUT_TEXT[h.outcome]).join(' / ')} · ${net > 0 ? '+' : ''}${net} Sim-Geld${last.checked === false ? ' · Nachprüfung fehlgeschlagen' : ''}` };
+    const d = last.decisions[last.decisions.length - 1];
+    if (d) {
+      t.lastAction = d.action;
+      t.decision = { hand: last.no, title: `${cellText(d.cell)}: ${ACT_DE[d.action]}`, reason: `${d.reason || ''}${d.q === 'error' ? ` Bewertung: ${d.qNote || 'nachweislich schlechter'}.` : d.q === 'good' ? ' Bewertung: nach bisheriger Erfahrung richtig (unabhängig vom Ausgang der Hand).' : ''}` };
+    } else {
+      t.decision = { hand: last.no, title: last.dealerBlackjack ? 'Dealer-Blackjack' : 'Blackjack', reason: 'Keine Entscheidung nötig – die Runde war nach dem Austeilen entschieden.' };
+    }
+  }
+  t.log = (s.log || []).map((l) => ({ ok: l.ok, text: l.text, hand: l.hand }));
   return t;
 }
+
+export { ACT_LABEL, MODE_LABEL };
 
 // ---------- Study ----------
 
@@ -358,24 +418,37 @@ export const BRAIN_MAP = Object.freeze({
   errors: ['insight', 'correction']
 });
 
-/** Gedächtnis-Eintrag -> Anzeige im Brain. */
-export function brainEntry(r) {
+/** Wissenskategorien (Knowledge Manager, ab 0.15.0) für die Anzeige. */
+const KIND_TEXT = { karten: 'Kartenwissen', situationen: 'Spielsituation', regeln: 'Spielregel', erfahrungen: 'Spielerfahrung', quellen: 'Lernquelle', strategien: 'Strategie', wahrscheinlichkeiten: 'Wahrscheinlichkeit', erkenntnisse: 'Erkenntnis', fehler: 'Fehler', korrekturen: 'Korrektur', profile: 'Strategieprofil' };
+export const VERIFY_FILTERS = Object.freeze([
+  { id: 'all', label: 'Alle' }, { id: 'new', label: 'New' }, { id: 'unverified', label: 'Unverified' },
+  { id: 'verified', label: 'Verified' }, { id: 'conflict', label: 'Conflict' }, { id: 'rejected', label: 'Rejected' }
+]);
+
+/** Gedächtnis-Eintrag -> Anzeige im Brain. kindOf: optionale Funktion des Knowledge Managers. */
+export function brainEntry(r, kindOf = null) {
   const c = r.content;
   const title = (c && typeof c === 'object' && (c.title || c.name)) || textOf(c) || r.id;
   // Study-Einträge (Phase 3): Fundstelle, weitere Quellen und Prüfergebnis mit anzeigen
   const study = c && typeof c === 'object' && c.study === true && Array.isArray(c.sources);
   const more = study && c.sources.length > 1 ? ` (+${c.sources.length - 1} weitere)` : '';
   const where = study && c.sources[0] && c.sources[0].ref ? ` · ${c.sources[0].ref}` : '';
+  const sim = c && typeof c === 'object' && c.simCheck ? ` — Simulation: ${c.simCheck.note}` : '';
   return {
     id: r.id,
+    category: r.category,
+    status: r.verification,
+    kind: kindOf ? KIND_TEXT[kindOf(r)] || '—' : '—',
     title: String(title),
-    text: study && c.check && c.check.note ? `${textOf(c)} — Prüfung: ${c.check.note}` : (textOf(c) || ''),
+    text: (study && c.check && c.check.note ? `${textOf(c)} — Prüfung: ${c.check.note}` : (textOf(c) || '')) + sim,
     source: `${(r.origin && (r.origin.note || r.origin.ref || r.origin.type)) || '—'}${where}${more}`,
     date: fmtDate(r.createdAt),
+    updated: fmtDate(r.updatedAt),
     verified: VERIFY_TEXT[r.verification] || '—',
     ok: r.verification === 'verified',
     confidence: c && typeof c === 'object' && c.confidence != null ? `${c.confidence} %` : '—',
-    history: (r.history || []).map((h) => ({ text: `Stand ${h.revision}`, when: fmtDate(h.updatedAt) }))
+    revision: r.revision,
+    history: (r.history || []).map((h) => ({ text: `Stand ${h.revision} · ${VERIFY_TEXT[h.verification] || h.verification}${h.reason ? ` – ${h.reason}` : ''}`, when: fmtDate(h.updatedAt) }))
   };
 }
 
@@ -387,7 +460,8 @@ export function brainState(agent = null) {
   };
   const l = lists(agent);
   if (!l) return st;
-  for (const a of BRAIN_AREAS) st.entries[a.id] = BRAIN_MAP[a.id].flatMap((c) => l[c] || []).map(brainEntry);
+  const kindOf = agent && agent.brain ? agent.brain.constructor.kindOf || null : null;
+  for (const a of BRAIN_AREAS) st.entries[a.id] = BRAIN_MAP[a.id].flatMap((c) => l[c] || []).map((r) => brainEntry(r, kindOf));
   st.recent = [...l.insight, ...l.correction]
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .slice(0, 5)

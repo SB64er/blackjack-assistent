@@ -10,7 +10,7 @@ export const YUMEKO_DB_NAME = 'bjassist-yumeko';
 
 // Struktur-Version der Datenbank (Bereiche und Indizes). Bei neuen Bereichen erhöhen und
 // unten in DB_STRUCTURE eintragen. Bereiche werden nie entfernt, damit kein Wissen verloren geht.
-export const YUMEKO_DB_VERSION = 1;
+export const YUMEKO_DB_VERSION = 2;
 export const DB_STRUCTURE = [
   {
     version: 1,
@@ -23,6 +23,16 @@ export const DB_STRUCTURE = [
       strategies: ['category', 'updatedAt'],
       tasks: ['status', 'createdAt'],
       activity: ['at']
+    }
+  },
+  {
+    version: 2,
+    note: 'Phase 4–9: Wissensverbindungen, Wissensverlauf, Lernstatistik (AI Table), Quarantäne beschädigter Einträge',
+    stores: {
+      links: ['from', 'to'],
+      journal: ['at', 'recordId'],
+      stats: ['kind'],
+      quarantine: ['at']
     }
   }
 ];
@@ -73,6 +83,20 @@ class IdbBackend {
     return txDone(tx);
   }
 
+  deleteMany(store, ids) {
+    const tx = this.db.transaction(store, 'readwrite');
+    const os = tx.objectStore(store);
+    for (const id of ids) os.delete(id);
+    return txDone(tx, ids.length);
+  }
+
+  /** Nur die Schlüssel lesen (schnell, ohne Inhalte – z. B. zum Kürzen des Erfahrungsspeichers). */
+  keys(store, index = null, value = undefined) {
+    const os = this._os(store);
+    const src = index ? os.index(index) : os;
+    return reqP(index ? src.getAllKeys(value) : src.getAllKeys());
+  }
+
   close() { try { this.db.close(); } catch { /* egal */ } }
 }
 
@@ -111,9 +135,14 @@ export class MemoryBackend {
   async count(store) { return this._map(store).size; }
   async byIndex(store, index, value) { return (await this.all(store)).filter((v) => v[index] === value); }
   async countIndex(store, index, value) { return (await this.byIndex(store, index, value)).length; }
+  async keys(store, index = null, value = undefined) {
+    const list = [...this._map(store).values()];
+    return (index ? list.filter((v) => v[index] === value) : list).map((v) => v.id);
+  }
   async put(store, value) { this._map(store).set(value.id, clone(value)); this._save(store); return value; }
   async putMany(store, values) { for (const v of values) this._map(store).set(v.id, clone(v)); this._save(store); return values.length; }
   async delete(store, id) { this._map(store).delete(id); this._save(store); }
+  async deleteMany(store, ids) { for (const id of ids) this._map(store).delete(id); this._save(store); return ids.length; }
   close() {}
 }
 

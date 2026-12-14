@@ -1,7 +1,9 @@
 // Yumeko › Strategy Storage (Phase 1): Speicher für zukünftige Strategieprofile.
 //
 // Startet LEER. Es werden keine Strategien erstellt oder vorgegeben – auch nicht die
-// Standardstrategie der App. Erst spätere Phasen speichern hier selbst entwickelte Profile.
+// Standardstrategie der App. Ab Phase 7/8 speichert die Strategy Engine hier Yumekos selbst
+// entwickelte Strategieversionen (jede Version ein eigener Eintrag; neue Lernprozesse
+// überschreiben nie eine bestehende – insbesondere nicht die aktive – Version).
 // Aktiviert werden darf nur ein gültiges, überprüftes Profil (VERIFIED). Solange es keines
 // gibt, bleibt "Yumeko Profil aktivieren" im Lernzentrum deaktiviert.
 //
@@ -20,7 +22,16 @@ export const PROFILE_SCHEMA = Object.freeze({
   decks: 'Unterstützte Kartendecks (z. B. [1, 2, 6, 8])',
   decisions: 'Strategieentscheidungen (Objekt: Situation -> Entscheidung)',
   simulations: 'Simulationsergebnisse (Liste)',
-  active: 'Aktivierungsstatus (true/false)'
+  active: 'Aktivierungsstatus (true/false)',
+  // ab Phase 7/8:
+  rulesKey: 'Regelkombination (z. B. "6d-s17-32-das")',
+  sourceIds: 'Verwendete Lernquellen (IDs der Study-Quellen)',
+  experiences: 'Simulierte Spielerfahrungen (Trainingsrunden, Entscheidungen)',
+  tests: 'Letzter unabhängiger Test (Erwartungswert, Unsicherheit, Vergleich)',
+  weaknesses: 'Erkannte Schwachstellen',
+  limitations: 'Bekannte Einschränkungen',
+  verdict: 'Bewertung mit Gründen',
+  disabled: 'Deaktiviert (ungültig/fehlerhaft)'
 });
 // Profil-ID, Erstellungsdatum, letzte Aktualisierung und Überprüfungsstatus kommen aus dem
 // Gedächtnis-Eintrag (id, createdAt, updatedAt, verification).
@@ -38,10 +49,11 @@ export function validateProfileContent(c) {
   return errors;
 }
 
-/** Darf dieses Profil aktiviert werden? Gültig + überprüft. */
-export function isActivatable(record) {
+/** Darf dieses Profil aktiviert werden? Gültig + überprüft + nicht deaktiviert (+ passende Regeln). */
+export function isActivatable(record, rulesKey = null) {
   return !!record && record.category === PROFILE_CATEGORY && record.verification === VERIFICATION.VERIFIED
-    && validateProfileContent(record.content).length === 0;
+    && validateProfileContent(record.content).length === 0 && !record.content.disabled
+    && (!rulesKey || !record.content.rulesKey || record.content.rulesKey === rulesKey);
 }
 
 export class StrategyStorage {
@@ -49,25 +61,27 @@ export class StrategyStorage {
     this.memory = memory;
   }
 
-  list() { return this.memory.list(PROFILE_CATEGORY); }
+  list() { return this.memory.list(PROFILE_CATEGORY).then((l) => l.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || String(b.id).localeCompare(String(a.id)))); }
+  /** Versionen einer Regelkombination (neueste zuerst). */
+  async line(rulesKey) { return (await this.list()).filter((p) => p.content && p.content.rulesKey === rulesKey); }
   count() { return this.memory.count(PROFILE_CATEGORY); }
   get(id) { return this.memory.get(PROFILE_CATEGORY, id); }
 
   /** Profil speichern (spätere Phasen). Inhalt muss vollständig sein, Herkunft ist Pflicht. */
-  async save(content, origin) {
+  async save(content, origin, verification = VERIFICATION.NEW) {
     const errors = validateProfileContent(content);
     if (errors.length) throw new Error(`Strategieprofil ungültig: ${errors.join(' ')}`);
-    return this.memory.add(PROFILE_CATEGORY, { content: { ...content, active: false }, origin });
+    return this.memory.add(PROFILE_CATEGORY, { content: { ...content, active: false }, origin, verification });
   }
 
-  async activatable() { return (await this.list()).filter(isActivatable); }
-  async hasActivatable() { return (await this.activatable()).length > 0; }
+  async activatable(rulesKey = null) { return (await this.list()).filter((p) => isActivatable(p, rulesKey)); }
+  async hasActivatable(rulesKey = null) { return (await this.activatable(rulesKey)).length > 0; }
   async active() { return (await this.list()).find((p) => p.content && p.content.active) || null; }
 
   /** Ein überprüftes Profil aktivieren (alle anderen werden deaktiviert). */
-  async activate(id) {
+  async activate(id, rulesKey = null) {
     const p = await this.get(id);
-    if (!isActivatable(p)) throw new Error('Nur ein gültiges und überprüftes Strategieprofil kann aktiviert werden.');
+    if (!isActivatable(p, rulesKey)) throw new Error(rulesKey && p && p.content.rulesKey !== rulesKey ? 'Dieses Strategieprofil passt nicht zu den aktuellen Tischregeln des AI Table.' : 'Nur ein gültiges und überprüftes Strategieprofil kann aktiviert werden.');
     for (const other of await this.list()) {
       if (other.id !== id && other.content.active) await this.memory.update(PROFILE_CATEGORY, other.id, { content: { ...other.content, active: false } });
     }
