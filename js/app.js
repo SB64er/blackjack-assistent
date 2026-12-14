@@ -34,6 +34,7 @@ import { TableView } from './views/lz-table-view.js';
 import { StudyView } from './views/lz-study-view.js';
 import { BrainView } from './views/lz-brain-view.js';
 import { getYumeko } from './yumeko-agent/agent-core.js';
+import { installCardLearning } from './yumeko-agent/karten/card-learning.js';
 
 const camera = new CameraService({
   fps: settings.get('camera.fps'),
@@ -64,6 +65,8 @@ const legacyAi = new LegacyAiMemory({ db });
 // 0.12.0: Yumeko AI Agent (Phase 1). Genau EINE Instanz für alle Lernbereiche; sie startet
 // im Hintergrund (eigene IndexedDB "bjassist-yumeko") und blockiert den App-Start nicht.
 const yumeko = getYumeko();
+// Phase 2: Kartenlernen als Lernmodul am selben Agent anmelden (kein zweiter Agent/Speicher).
+installCardLearning(yumeko);
 
 // Empfehlung des aktiven Profils für die Rundenprotokolle.
 recognition.advise = (cards, up, afterSplit) => {

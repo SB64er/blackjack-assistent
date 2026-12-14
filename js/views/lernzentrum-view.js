@@ -8,7 +8,7 @@ import { View } from './view-base.js';
 import { ICONS, esc } from '../core/dom.js';
 import { DASH } from './lz-common.js';
 import { AREAS, PROFILE_PANEL, yumekoStats, percentText, toggleYumeko } from '../lernzentrum/lernzentrum.js';
-import { SUBPAGES } from '../lernzentrum/bereiche.js';
+import { SUBPAGES, kartenProgress, formatLearnTime } from '../lernzentrum/bereiche.js';
 import { emptySnapshot } from '../yumeko-agent/agent-core.js';
 
 const AREA_ICONS = {
@@ -137,9 +137,9 @@ export class LernzentrumView extends View {
             </ul>
             ${panel.id === 'profil' ? `
               <dl class="lz-facts">
-                ${profileFacts(snap, active, fallback).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+                ${profileFacts(snap, active, fallback, yumeko).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
               </dl>` : ''}
-            <div class="lz-placeholder">${snap.error ? esc(`Yumeko konnte nicht gestartet werden: ${snap.error}`) : 'Yumeko lernt noch nichts. Die Lernfunktionen folgen in den nächsten Entwicklungsphasen.'}</div>
+            <div class="lz-placeholder">${snap.error ? esc(`Yumeko konnte nicht gestartet werden: ${snap.error}`) : (snap.availability && snap.availability.karten ? 'Yumeko lernt im Bereich Karten (Phase 2). AI Table, Study und Strategien folgen in den nächsten Entwicklungsphasen.' : 'Yumeko lernt noch nichts. Die Lernfunktionen folgen in den nächsten Entwicklungsphasen.')}</div>
             <button type="button" class="lz-close" data-lz="close">Schliessen</button>
           </div>
         </div>` : ''}`;
@@ -167,8 +167,9 @@ export function combineStats(a, b) {
   return out;
 }
 
-function profileFacts(snap, active, fallback) {
+function profileFacts(snap, active, fallback, yumeko) {
   const c = snap.counts;
+  const k = kartenProgress(yumeko).stats;
   return [
     ['Status', snap.state.label],
     ['Agent-Version', snap.identity.version],
@@ -176,6 +177,11 @@ function profileFacts(snap, active, fallback) {
     ['Erlernte Spielsituationen', c.situations],
     ['Verarbeitete Lernquellen', c.sourcesProcessed],
     ['Gespeicherte Erkenntnisse', c.insights],
+    ['Gelernte Spielerhände', k ? `${k.playerHands} / ${k.playerHandsTotal}` : 0],
+    ['Gelernte Dealer-Hände', k ? `${k.dealerHands} / ${k.dealerHandsTotal}` : 0],
+    ['Überprüfte Erkenntnisse', k ? k.verified : 0],
+    ['Erkannte Fehler', k ? k.errors : 0],
+    ['Lernzeit', k ? formatLearnTime(k.learnMs) : DASH],
     ['Gespeichertes Wissen', c.knowledge],
     ['Lernfortschritt', `${snap.progress} %`],
     ['Strategieprofile', c.strategyProfiles],

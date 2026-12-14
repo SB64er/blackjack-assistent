@@ -9,7 +9,7 @@
 // - Eine neue Version wartet, bis der Benutzer "Aktualisieren" tippt
 //   (kein Neuladen mitten in einer Runde). Erstinstallation übernimmt sofort.
 // - Gelöscht werden nur alte Caches dieser App.
-const VERSION = 'bj-assistent-v0.12.0';
+const VERSION = 'bj-assistent-v0.13.0';
 const PREFIX = 'bj-assistent-';
 const NAV_TIMEOUT_MS = 3000;
 
@@ -64,6 +64,10 @@ const ASSETS = [
   './js/yumeko-agent/worker-bridge.js',
   './js/yumeko-agent/agent-core.js',
   './js/yumeko-agent/index.js',
+  './js/yumeko-agent/karten/card-math.js',
+  './js/yumeko-agent/karten/card-reference.js',
+  './js/yumeko-agent/karten/curriculum.js',
+  './js/yumeko-agent/karten/card-learning.js',
   './js/archive/insights.js',
   './js/strategy/exact.js',
   './js/strategy/table-rules.js',

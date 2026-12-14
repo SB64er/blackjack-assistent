@@ -4,7 +4,7 @@
 
 export const RANKS = Object.freeze(['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']);
 export const UPCARDS = Object.freeze(['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A']);
-export const DECK_OPTIONS = Object.freeze([1, 2, 4, 6, 8]);
+export const DECK_OPTIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]); // ab 0.13.0: alle Deckanzahlen 1–8
 const NAMES = { A: 'Ass', J: 'Bube', Q: 'Dame', K: 'König' };
 const TENS = ['10', 'J', 'Q', 'K'];
 

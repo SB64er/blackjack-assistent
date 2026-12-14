@@ -556,3 +556,30 @@ noch nicht verfügbare Werte zeigen „—“. Von Yumeko abhängige Knöpfe sin
   Die Ansichten `js/views/lz-*-view.js` lesen nur von dort.
 - Layout: iPad quer ohne Scrollen, iPad hoch/iPhone scrollen. Navigation ohne URL-Änderung (Kamera läuft weiter).
 - Sicherung vor der Integration: Branch `sicherung/v0.10.0` und ZIP im Projektordner `sicherung/`.
+
+## Version 0.13.0 – Yumeko Phase 2: Kartenlernen (Card Learning System)
+
+Yumeko lernt jetzt selbstständig im Bereich **Karten** des Lernzentrums und speichert ihr Wissen im
+bestehenden Brain (IndexedDB `bjassist-yumeko`, Agent Core aus Phase 1). Agent-Version 0.2.0.
+**Keine Strategien, keine Spielentscheidungen, keine externe KI, kein Server.**
+
+- **Card Learning Engine** (`js/yumeko-agent/karten/`):
+  - `card-math.js` – Rechenweg A: Kartenwerte, Handwerte (hart/soft), Handtypen, Kartenschuh 1–8 Decks,
+    Gültigkeit von Kombinationen, exakte Dealer-Endhände (mit Kartenentnahme, steht/zieht auf Soft 17).
+  - `card-reference.js` – Rechenweg B, teilt keinen Code mit A (Ass-Belegungen ausprobieren, jede Ziehfolge
+    aufzählen, Kartenschuh wirklich aufbauen). Stimmen A und B nicht überein, wird nichts gespeichert.
+  - `curriculum.js` – fester Lernumfang: 618 Wissenseinheiten + 6 Überprüfungen in der Reihenfolge
+    2.1 Einzelkarten → 2.2 Hände → 2.3 Situationen/Multi-Deck → 2.4 Überprüfung.
+  - `card-learning.js` – Lernkreislauf als echte Aufgabe des Task Managers (Learning / Reviewing / Paused),
+    Start, Pause, Fortsetzen, Stopp, Geschwindigkeit, Wiederholung; Fortschritt wird beim Start aus den
+    gespeicherten Brain-Einträgen neu aufgebaut. Rechnen im Web Worker (`karten.unit`, `karten.review`).
+- **Speicher**: normalisierte Klassen statt physischer Kombinationen (z. B. 55 Startklassen statt 1 326
+  Kartenpaaren, Hände ab 3 Karten als Zustand „harte Summe + Ass“). Feste Wissens-IDs `kl-<einheit>` verhindern
+  Doppelte. Rund 400 KB für den gesamten Lernumfang. Andere Kombinationen: `analyzeCards()` auf Abruf.
+- **Ehrlicher Status**: Geht die App in den Hintergrund, wird pausiert; nach dem Neustart steht Yumeko auf
+  „Paused“ und setzt am gespeicherten Punkt fort. Lernzeit zählt nur aktive Zeit.
+- **Oberfläche**: Kasten „Lernstand Karten“ mit Start/Pausieren/Fortsetzen/Stopp, Geschwindigkeit und Kurzstatistik;
+  Deckauswahl 1–8; Lernstände, Dealer-Wahrscheinlichkeiten, Matrix und Handtypen zeigen gespeichertes Wissen.
+  Brain-Listen scrollen. Profil-Fenster zeigt echte Lernzahlen.
+- Tests: `tests/phase13.test.mjs` (unabhängige Sollwerte, u. a. veröffentlichte Dealer-Tabelle), Browser-Test Abschnitt 18.
+- Sicherung vor Phase 2: Branch `sicherung/v0.12.0` und ZIP im Projektordner `sicherung/`.

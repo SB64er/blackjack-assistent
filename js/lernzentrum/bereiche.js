@@ -59,28 +59,75 @@ export const LEVELS = Object.freeze(['neu', 'gesehen', 'geübt', 'sicher']);
 
 /**
  * Lernstand des Bereichs Karten. Leer: alles 0 %, jede Karte/Hand/Situation "neu".
- * Später: Lernstand je Karte (`cards[rank]`), Hand (`hands[id]`) und Matrixfeld (`matrix[key]`).
+ * Ab 0.13.0 (Phase 2) kommen alle Werte aus Yumekos Kartenlernen (agent.cardLearning), das
+ * seinen Stand ausschliesslich aus den tatsächlich im Brain gespeicherten Einträgen aufbaut.
+ * opts.decks / opts.rule wählen die Dealer-Verteilung (Deckzahl der Seite, Tischregel Soft 17).
  */
-export function kartenProgress(agent = null) {
+export function kartenProgress(agent = null, opts = {}) {
   const base = {
     total: 0,                                   // Prozent gesamt
     tabs: Object.fromEntries(KARTEN_TABS.map((t) => [t.id, 0])),
     cards: {}, hands: {}, matrix: {},           // fehlender Eintrag = 0 (neu)
-    dealer: null,                               // später: { [Dealerkarte]: { '17': p, …, bust: p } }
-    typeCounts: { hard: 0, soft: 0, pair: 0, blackjack: 0, bust: 0 }
+    dealer: null,                               // { [Dealerkarte]: { '17': p, …, bust: p } }
+    dealerMax: null,
+    typeCounts: { hard: 0, soft: 0, pair: 0, blackjack: 0, bust: 0 },
+    tabCounts: null,
+    stats: null
   };
+  const cl = agent && agent.ready && agent.cardLearning;
+  if (cl && cl.loaded) {
+    const s = cl.status(opts);
+    return { ...base, total: s.total, tabs: { ...base.tabs, ...s.tabs }, cards: s.cards, hands: s.hands, matrix: s.matrix, dealer: s.dealer, dealerMax: s.dealerMax, typeCounts: s.typeCounts, tabCounts: s.tabCounts, stats: s.stats };
+  }
   const l = lists(agent);
   if (!l) return base;
-  // Lernstand je Karte aus Yumekos Gedächtnis (Kategorie "card", content: { rank, level }).
+  // Ohne Lernmodul: Lernstand je Karte direkt aus dem Gedächtnis (Kategorie "card", content: { rank, level }).
   for (const r of l.card) {
     const c = r.content || {};
-    if (c.rank != null) base.cards[c.rank] = Math.max(0, Math.min(3, Number(c.level) || 1));
+    if (c.rank != null && c.level != null) base.cards[c.rank] = Math.max(0, Math.min(3, Number(c.level) || 1));
   }
   for (const r of l['player-hand']) {
     const c = r.content || {};
     if (c.hand != null) base.hands[c.hand] = Math.max(0, Math.min(3, Number(c.level) || 1));
   }
   return base;
+}
+
+/** Lerngeschwindigkeiten (Anzeige). */
+export const KARTEN_SPEEDS = Object.freeze([{ id: 'langsam', label: 'Langsam' }, { id: 'normal', label: 'Normal' }, { id: 'schnell', label: 'Schnell' }]);
+
+/**
+ * Bedienzustand des Kartenlernens – entspricht immer der tatsächlichen Aktivität:
+ *   mode: 'off' (kein Lernmodul) | 'idle' | 'running' | 'paused' | 'error' | 'done'
+ */
+export function kartenControl(agent = null) {
+  const out = { mode: 'off', state: stateOf(agent), speed: 'normal', live: null, stage: null, task: null };
+  if (!areaReady(agent, 'karten') || !agent.cardLearning) return out;
+  const cl = agent.cardLearning;
+  const st = cl.status();
+  out.speed = st.speed;
+  out.live = st.live;
+  out.stage = st.stage;
+  out.task = cl.task || null;
+  const cur = agent.tasks && agent.tasks.current;
+  const mine = (t) => t && (t.type === 'karten.lernen' || t.type === 'karten.pruefen');
+  if (cur && mine(cur.task)) out.mode = 'running';
+  else if (mine(out.task) && out.task.status === 'queued') out.mode = 'running';
+  else if (mine(out.task) && out.task.status === 'paused') out.mode = 'paused';
+  else if (out.state.state === 'error') out.mode = 'error';
+  else if (st.complete) out.mode = 'done';
+  else out.mode = 'idle';
+  out.reviewing = out.mode === 'running' && ((cur && cur.task.type === 'karten.pruefen') || out.state.state === 'reviewing');
+  return out;
+}
+
+/** Lernzeit lesbar (z. B. "3 min 20 s"). */
+export function formatLearnTime(ms) {
+  const s = Math.round((Number(ms) || 0) / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ${s % 60} s`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
 // ---------- AI Table ----------

@@ -5,8 +5,9 @@
 // (getYumeko) und gibt ihn an alle Lernbereiche weiter – ein Wechsel zwischen den Bereichen
 // erzeugt keine weitere Instanz.
 //
-// Phase 1: nur das technische Fundament. Keine Lernalgorithmen, keine Strategien,
-// keine automatischen Entscheidungen und kein vorgegebenes Wissen.
+// Phase 1: technisches Fundament. Phase 2: Lernmodul "Kartenlernen" (karten/card-learning.js)
+// meldet sich über installCardLearning() an. Keine Strategien, keine automatischen
+// Entscheidungen und kein vorgegebenes Wissen.
 import { Emitter } from '../core/events.js';
 import { IDENTITY, AGENT_VERSION, describeIdentity } from './identity.js';
 import { openYumekoBackend } from './storage.js';
@@ -19,6 +20,7 @@ import { StrategyStorage } from './strategy-storage.js';
 import { WorkerBridge } from './worker-bridge.js';
 
 const LIST_LIMIT = 200; // Einträge je Kategorie, die die Oberfläche höchstens lädt
+const REFRESH_MS = 250;  // gebündelte Aktualisierung bei vielen Änderungen
 
 /** Leere Ergebnisse (Spielerfahrungen). */
 export const EMPTY_RESULTS = Object.freeze({ hands: 0, win: 0, loss: 0, bust: 0, push: 0 });
@@ -68,6 +70,7 @@ export class YumekoAgent extends Emitter {
     this._ready = null;
     this._refreshing = null;
     this._refreshAgain = false;
+    this._refreshTimer = null;
   }
 
   /** Einmalige Initialisierung. Mehrfache Aufrufe liefern dasselbe Ergebnis. */
@@ -99,8 +102,10 @@ export class YumekoAgent extends Emitter {
         this.log.add(LOG_TYPES.STATE, `Zustand: ${STATE_INFO[from].label} → ${STATE_INFO[to].label}`, { from, to });
         this.refresh();
       });
-      this.memory.onChange(() => this.refresh());
-      this.tasks.onChange(() => this.refresh());
+      // Viele Änderungen kurz hintereinander (z. B. beim Kartenlernen) werden gebündelt,
+      // damit Oberfläche und Speicher nicht bei jedem einzelnen Eintrag neu rechnen müssen.
+      this.memory.onChange(() => this.requestRefresh());
+      this.tasks.onChange(() => this.requestRefresh());
       this.learning.onChange(() => this.refresh());
       await this.refresh();
       this.emit('ready', this.snapshot);
@@ -137,6 +142,12 @@ export class YumekoAgent extends Emitter {
     }
     if (!this.memory.readOnly) await this.backend.put('meta', next);
     this.agentMeta = next;
+  }
+
+  /** Anzeige-Aktualisierung anfordern: höchstens alle REFRESH_MS, die letzte Änderung zählt immer. */
+  requestRefresh() {
+    if (this._refreshTimer) return;
+    this._refreshTimer = setTimeout(() => { this._refreshTimer = null; this.refresh(); }, REFRESH_MS);
   }
 
   /** Anzeigen neu berechnen (gebündelt, falls viele Änderungen kurz hintereinander kommen). */
@@ -189,8 +200,8 @@ export class YumekoAgent extends Emitter {
       },
       byCategory,
       results,
-      // Lernfortschritt: wird von späteren Lernmodulen gemessen. Ohne Lernmodul 0 %.
-      progress: 0,
+      // Lernfortschritt: von den Lernmodulen gemessen (Phase 2: Kartenlernen). Ohne Lernmodul 0 %.
+      progress: this.learning.progress(),
       activeStrategy: active ? active.content.name : null,
       profileActive: !!active,
       canActivate,

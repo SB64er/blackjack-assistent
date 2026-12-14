@@ -14,6 +14,7 @@
 //     workState: 'learning',         // Zustand während der Ausführung (STATES)
 //     worker: false,                 // true = rechenintensiv, läuft über den Worker-Bridge
 //     async run(task, api) { … }     // api: { signal, memory, log, checkpoint(), progress(), setState() }
+//     progress() { return 0..100 }    // optional: messbarer Lernstand des Moduls (ab Phase 2)
 //   }
 import { WORK_STATES } from './state-manager.js';
 
@@ -79,7 +80,20 @@ export class LearningInterface {
     return Object.fromEntries(Object.keys(LEARNING_AREAS).map((a) => [a, this.isAvailable(a)]));
   }
 
-  list() { return [...this.modules.values()].map(({ run, ...info }) => info); }
+  list() { return [...this.modules.values()].map(({ run, progress, ...info }) => info); }
+
+  /**
+   * Gesamter Lernfortschritt (0–100) aus den Modulen, die einen eigenen, messbaren Lernumfang
+   * haben (Funktion progress()). Ohne solches Modul: 0.
+   */
+  progress() {
+    const values = [];
+    for (const m of this.modules.values()) {
+      if (typeof m.progress !== 'function') continue;
+      try { const p = Number(m.progress()); if (Number.isFinite(p)) values.push(Math.max(0, Math.min(100, p))); } catch { /* Modul noch nicht bereit */ }
+    }
+    return values.length ? Math.floor(values.reduce((a, b) => a + b, 0) / values.length) : 0;
+  }
 
   _emit() { for (const fn of [...this._listeners]) { try { fn(); } catch (e) { console.error(e); } } }
 }
