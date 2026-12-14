@@ -90,7 +90,7 @@ function network(st, current) {
     const x = cx + Math.cos(ang) * 172, y = cy + Math.sin(ang) * 86;
     const c = (st.entries[a.id] || []).length;
     const on = a.id === current && c > 0;
-    const r = c ? 12 + Math.sqrt(c) * 1.6 : 14;
+    const r = c ? Math.min(26, 12 + Math.sqrt(c) * 1.6) : 14; // ab 0.13.0 begrenzt (viele Einträge)
     const col = c ? a.color : '#3A404A';
     if (c) {
       links += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${a.color}" stroke-width="${on ? 1.6 : 1}" stroke-opacity="${on ? 0.7 : 0.25}"/>`;
