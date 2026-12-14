@@ -1,9 +1,11 @@
 // Yumeko › Rechenaufgaben für den Web Worker.
 // Phase 1: technische Prüfung (ping). Phase 2: Card Learning Engine (Berechnen + unabhängig
-// Prüfen einer Lerneinheit, Wiederholung gespeicherter Einträge).
+// Prüfen einer Lerneinheit, Wiederholung gespeicherter Einträge). Phase 3: Study Learning Engine
+// (Textanalyse und Wissensextraktion eines Textabschnitts).
 // Die gleichen Funktionen laufen ohne Worker-Unterstützung im Hauptthread (Ausweichlösung).
 // Keine Strategien.
 import { learnUnit, compute, verify } from './karten/curriculum.js';
+import { analyzeSegments } from './study/knowledge-extractor.js';
 
 export const JOBS = {
   /** Technische Verbindungsprüfung. */
@@ -20,7 +22,10 @@ export const JOBS = {
     const errors = [...check.errors];
     if (!sameAsNow) errors.push('Gespeicherter Eintrag weicht von der neuen Berechnung ab.');
     return { key, ok: check.ok && sameAsNow, errors };
-  })
+  }),
+
+  /** Phase 3: Textabschnitt analysieren, relevantes Wissen erkennen und kategorisieren. */
+  'study.analyze': ({ segments }) => analyzeSegments({ segments })
 };
 
 export async function runJob(name, payload) {

@@ -46,13 +46,16 @@ test('AI Table: kein Training, Statistik 0, keine simulierten Entscheidungen', (
   assert.equal(t.saveToBrain, false);
 });
 
+// ab 0.14.0 liefert studyStats zusätzliche Zahlen (überprüft, Widersprüche, Lernzeit)
+const pick = ({ sources, done, open, insights, inBrain }) => ({ sources, done, open, insights, inBrain });
+
 test('Study: keine Lernquellen, keine Erkenntnisse, automatisches Lernen aus', () => {
   const s = studyState();
   assert.equal(s.autoLearn, false);
-  assert.deepEqual(studyStats(s), { sources: 0, done: 0, open: 0, insights: 0, inBrain: 0 });
+  assert.deepEqual(pick(studyStats(s)), { sources: 0, done: 0, open: 0, insights: 0, inBrain: 0 });
   assert.deepEqual(STUDY_TYPES.map((t) => t.label), ['YouTube', 'Video', 'Dokument', 'Text']);
   // Anschluss später: Zähler rechnen aus den gelieferten Daten
-  assert.deepEqual(studyStats({ sources: [{ status: 'done' }, { status: 'open' }, { status: 'busy' }], insights: [{ inBrain: true }, {}] }),
+  assert.deepEqual(pick(studyStats({ sources: [{ status: 'done' }, { status: 'open' }, { status: 'busy' }], insights: [{ inBrain: true }, {}] })),
     { sources: 3, done: 1, open: 2, insights: 2, inBrain: 1 });
 });
 
@@ -120,10 +123,10 @@ test('Navigation: vier Unterseiten als Ansichten, Kacheln öffnen sie', () => {
   assert.ok(read('js/views/lz-common.js').includes('data-nav="lernzentrum"'));
 });
 
-test('Offline: alle neuen Dateien im Service Worker, Version 0.13.0', () => {
+test('Offline: alle neuen Dateien im Service Worker, Version 0.14.0', () => {
   const sw = read('sw.js');
   for (const f of NEW_FILES) assert.ok(sw.includes(`'./${f}'`), `${f} offline verfügbar`);
-  assert.match(sw, /bj-assistent-v0\.13\.0/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.13\.0/);
-  assert.match(read('package.json'), /"version": "0\.13\.0"/);
+  assert.match(sw, /bj-assistent-v0\.14\.0/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.14\.0/);
+  assert.match(read('package.json'), /"version": "0\.14\.0"/);
 });

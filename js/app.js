@@ -35,6 +35,7 @@ import { StudyView } from './views/lz-study-view.js';
 import { BrainView } from './views/lz-brain-view.js';
 import { getYumeko } from './yumeko-agent/agent-core.js';
 import { installCardLearning } from './yumeko-agent/karten/card-learning.js';
+import { installStudyLearning } from './yumeko-agent/study/study-learning.js';
 
 const camera = new CameraService({
   fps: settings.get('camera.fps'),
@@ -67,6 +68,8 @@ const legacyAi = new LegacyAiMemory({ db });
 const yumeko = getYumeko();
 // Phase 2: Kartenlernen als Lernmodul am selben Agent anmelden (kein zweiter Agent/Speicher).
 installCardLearning(yumeko);
+// Phase 3: Study-Lernen (Lernmaterial, Wissensextraktion) am selben Agent und Gedächtnis.
+installStudyLearning(yumeko);
 
 // Empfehlung des aktiven Profils für die Rundenprotokolle.
 recognition.advise = (cards, up, afterSplit) => {

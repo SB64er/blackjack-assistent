@@ -447,8 +447,8 @@ test('Card Learning Engine: keine API, keine Strategie, im Offline-Speicher, Wor
   assert.match(read('js/app.js'), /installCardLearning\(yumeko\)/);
 });
 
-test('Version 0.13.0 überall gleich', () => {
-  assert.match(read('sw.js'), /bj-assistent-v0\.13\.0/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.13\.0/);
-  assert.match(read('package.json'), /"version": "0\.13\.0"/);
+test('Version überall gleich (ab 0.14.0)', () => {
+  assert.match(read('sw.js'), /bj-assistent-v0\.14\.0/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.14\.0/);
+  assert.match(read('package.json'), /"version": "0\.14\.0"/);
 });

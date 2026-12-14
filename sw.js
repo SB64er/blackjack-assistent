@@ -9,7 +9,7 @@
 // - Eine neue Version wartet, bis der Benutzer "Aktualisieren" tippt
 //   (kein Neuladen mitten in einer Runde). Erstinstallation übernimmt sofort.
 // - Gelöscht werden nur alte Caches dieser App.
-const VERSION = 'bj-assistent-v0.13.0';
+const VERSION = 'bj-assistent-v0.14.0';
 const PREFIX = 'bj-assistent-';
 const NAV_TIMEOUT_MS = 3000;
 
@@ -68,6 +68,14 @@ const ASSETS = [
   './js/yumeko-agent/karten/card-reference.js',
   './js/yumeko-agent/karten/curriculum.js',
   './js/yumeko-agent/karten/card-learning.js',
+  './js/yumeko-agent/study/study-model.js',
+  './js/yumeko-agent/study/text-analysis.js',
+  './js/yumeko-agent/study/knowledge-extractor.js',
+  './js/yumeko-agent/study/study-verifier.js',
+  './js/yumeko-agent/study/extractors.js',
+  './js/yumeko-agent/study/youtube.js',
+  './js/yumeko-agent/study/local-llm.js',
+  './js/yumeko-agent/study/study-learning.js',
   './js/archive/insights.js',
   './js/strategy/exact.js',
   './js/strategy/table-rules.js',
@@ -171,6 +179,18 @@ self.addEventListener('fetch', (event) => {
   // App-Dateien: aus dem Cache dieser Version (gehören zusammen).
   const key = url.origin + url.pathname;
   if (ASSET_URLS.has(key)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      const hit = await cache.match(key);
+      if (hit) return hit;
+      return fromNetworkAndStore(req, key);
+    })());
+    return;
+  }
+
+  // 0.14.0: PDF-Leser (vendor/pdfjs, ~1,8 MB) wird erst bei Bedarf geladen und dann für die
+  // Offline-Nutzung gespeichert (nicht bei der Installation, spart Speicher und Datenvolumen).
+  if (url.pathname.includes('/vendor/')) {
     event.respondWith((async () => {
       const cache = await caches.open(VERSION);
       const hit = await cache.match(key);

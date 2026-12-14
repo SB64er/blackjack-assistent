@@ -32,11 +32,11 @@ const origin = { type: 'system', note: 'Test' };
 
 // ---------- Identität und Initialisierung ----------
 
-test('Identität: Yumeko, AI Agent, Version 0.2.0 (ab Phase 2), Blackjack, keine API, 0 CHF', () => {
+test('Identität: Yumeko, AI Agent, Version 0.3.0 (ab Phase 3), Blackjack, keine API, 0 CHF', () => {
   assert.equal(IDENTITY.name, 'Yumeko');
   assert.equal(IDENTITY.type, 'AI Agent');
-  assert.equal(IDENTITY.version, '0.2.0');
-  assert.equal(AGENT_VERSION, '0.2.0');
+  assert.equal(IDENTITY.version, '0.3.0');
+  assert.equal(AGENT_VERSION, '0.3.0');
   assert.equal(IDENTITY.specialization, 'Blackjack');
   assert.equal(IDENTITY.externalApi, null);
   assert.equal(IDENTITY.apiCostsChf, 0);
@@ -406,7 +406,8 @@ test('Lernzentrum-Daten aus dem Agent: alle Bereiche leer und 0', async () => {
   assert.deepEqual(t.stats, { hands: 0, win: 0, loss: 0, bust: 0, push: 0 });
   assert.equal(t.running, 'stopped');
   const st = studyState(a);
-  assert.deepEqual(studyStats(st), { sources: 0, done: 0, open: 0, insights: 0, inBrain: 0 });
+  const { sources, done, open, insights, inBrain } = studyStats(st);
+  assert.deepEqual({ sources, done, open, insights, inBrain }, { sources: 0, done: 0, open: 0, insights: 0, inBrain: 0 });
   const b = brainState(a);
   assert.ok(BRAIN_AREAS.every((x) => b.entries[x.id].length === 0));
   assert.deepEqual(brainStats(b, a), { knowledge: 0, experience: 0, strategies: 0, sources: 0 });
@@ -422,7 +423,8 @@ test('Lernzentrum-Daten folgen dem Gedächtnis (Schnittstellen-Test, danach wied
   assert.equal(a.snapshot.counts.knowledge, 2);
   assert.deepEqual(a.snapshot.results, { hands: 1, win: 0, loss: 0, bust: 1, push: 0 });
   assert.equal(brainState(a).entries.errors[0].title, 'Test-Erkenntnis');
-  assert.equal(studyState(a).insights.length, 1);
+  // ab 0.14.0 zeigt Study nur Erkenntnisse aus Lernmaterial (nicht die anderer Bereiche)
+  assert.equal(studyState(a).insights.length, 0);
   assert.equal(tableState(a).stats.bust, 1);
   await a.memory.remove('insight', r.id);
   await a.refresh();
@@ -447,8 +449,8 @@ test('Lernzentrum: "Yumeko Profil aktivieren" ohne überprüftes Profil gesperrt
   }
 });
 
-test('Version überall gleich (ab 0.13.0)', () => {
-  assert.match(read('sw.js'), /bj-assistent-v0\.13\.0/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.13\.0/);
-  assert.match(read('package.json'), /"version": "0\.13\.0"/);
+test('Version überall gleich (ab 0.14.0)', () => {
+  assert.match(read('sw.js'), /bj-assistent-v0\.14\.0/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.14\.0/);
+  assert.match(read('package.json'), /"version": "0\.14\.0"/);
 });
