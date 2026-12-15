@@ -67,7 +67,8 @@ export class TableView extends View {
     const runText = t.running === 'running' ? (t.live && t.live.step === 'Analysiert Erfahrungen' ? 'Analysiert Erfahrungen' : 'Training läuft') : (t.running === 'paused' ? 'Pausiert' : 'Kein Training');
     const runDot = t.running === 'running' ? '#34D399' : (t.running === 'paused' ? '#FACC15' : '#6B7280');
     const L = t.learn;
-    const learnLine = L ? `${L.rounds.toLocaleString('de-CH')} Trainingsrunden · ${L.coverage.done}/${L.coverage.total} Situationen erkundet · ${L.verified} überprüft${L.conflicts ? ` · ${L.conflicts} Widersprüche` : ''}` : '';
+    const M = t.monitor;
+    const learnLine = L && !M ? `${L.rounds.toLocaleString('de-CH')} Trainingsrunden · ${L.coverage.done}/${L.coverage.total} Situationen erkundet · ${L.verified} überprüft${L.conflicts ? ` · ${L.conflicts} Widersprüche` : ''}` : '';
     const settings = [['rounds', 'Anzahl Runden', t.settings.hands], ['decks', 'Kartendecks', t.settings.decks], ['capital', 'Startkapital', t.settings.capital], ['preset', 'Regeln', t.settings.rules], ['mode', 'Trainingsmodus', t.settings.mode]];
 
     this.el.innerHTML = `
@@ -130,18 +131,42 @@ export class TableView extends View {
                 <span class="lzs-val lzs-val--sm">${t.decision ? esc(t.decision.title) : DASH}</span>
                 <span class="lzs-text-sm">${t.decision ? esc(t.decision.reason) : (ready ? 'Noch keine Entscheidung. Starte ein Training – Yumeko entscheidet nur mit ihren eigenen Karten und der offenen Dealerkarte.' : 'Noch keine Entscheidung.')}</span>
               </div>
-              ${t.log.length ? `<div class="lzs-stack6 lzs-loglist">${t.log.slice(0, 6).map((l) => `<div class="lzs-log"><span class="lzs-mark ${l.ok ? 'is-ok' : 'is-bad'}">${l.ok ? '✓' : '✗'}</span><span class="lzs-grow">${esc(l.text)}</span><span class="lzs-muted">${esc(l.hand)}</span></div>`).join('')}</div>`
-                : emptyBox('Noch keine Spielzüge', 'Hier erscheinen Yumekos Entscheidungen mit Bewertung (✓ nach bisheriger Erfahrung richtig, ✗ nachweislich schlechter).', 'lzs-empty--sm')}
+              ${t.log.length ? `<div class="lzs-stack6 lzs-loglist">${t.log.slice(0, M ? 3 : 6).map((l) => `<div class="lzs-log"><span class="lzs-mark ${l.ok ? 'is-ok' : 'is-bad'}">${l.ok ? '✓' : '✗'}</span><span class="lzs-grow">${esc(l.text)}</span><span class="lzs-muted">${esc(l.hand)}</span></div>`).join('')}</div>`
+                : M ? '' : emptyBox('Noch keine Spielzüge', 'Hier erscheinen Yumekos Entscheidungen mit Bewertung (✓ nach bisheriger Erfahrung richtig, ✗ nachweislich schlechter).', 'lzs-empty--sm')}
               <div class="lzs-stack6 lzs-mt-auto">
-                <span class="lzs-spread lzs-text-sm"><span>Trainingsfortschritt</span><span class="lzs-muted">${t.errors} Fehler · ${t.progress} %</span></span>
+                <span class="lzs-spread lzs-text-sm"><span>Trainingsfortschritt</span><span class="lzs-muted">${M ? '' : `${t.errors} Fehler · `}${t.progress} %</span></span>
                 ${bar(t.progress, '#34D399')}
                 ${learnLine ? `<span class="lzs-muted lzs-xs" data-slot="table-learn">${esc(learnLine)}</span>` : ''}
+                ${M ? monitorHtml(M) : ''}
               </div>
             </section>
           </div>
         </div>
       </div>`;
   }
+}
+
+/** Learning Monitor (Phase 10): platzsparend unter dem Fortschrittsbalken. */
+function monitorHtml(M) {
+  const num = (v, key, label, color = '') => compactNumberHtml(v, { key: `lm-${key}`, className: 'lzs-lm-v', style: color ? `color:${color}` : '', label });
+  const cell = (label, html) => `<span class="lzs-lm-c"><span class="lzs-muted">${label}</span>${html}</span>`;
+  const frac = (a, b) => `<span class="lzs-lm-v">${a.toLocaleString('de-CH')}/${b.toLocaleString('de-CH')}</span>`;
+  const plain = (v, color = '') => `<span class="lzs-lm-v"${color ? ` style="color:${color}"` : ''}>${esc(String(v))}</span>`;
+  const stag = M.stagnation;
+  return `<div class="lzs-lm" data-slot="learning-monitor" aria-label="Learning Monitor">
+    <div class="lzs-lm-grid">
+      ${cell('Runden', num(M.rounds, 'rounds', 'Trainingsrunden'))}
+      ${cell('Situationen', frac(M.explored, M.reachable))}
+      ${cell('Überprüft', frac(M.verified, M.reachable))}
+      ${cell('Fehlend', plain(M.missing, M.missing ? '#FDBA74' : ''))}
+      ${cell('Widersprüche', plain(M.conflicts, M.conflicts ? '#FCA5A5' : ''))}
+      ${cell('Fehler offen', plain(M.errorsOpen, M.errorsOpen ? '#FCA5A5' : ''))}
+      ${cell('korrigiert', plain(M.errorsCorrected, M.errorsCorrected ? '#6EE7B7' : ''))}
+      ${cell('Prüfbedarf', plain(M.reviews, M.reviews ? '#FACC15' : ''))}
+    </div>
+    <span class="lzs-lm-line" data-slot="lm-mode"><span class="lzs-muted">Modus</span> ${esc(M.mode || DASH)} · <span class="lzs-muted">Status</span> ${esc(M.status)}${M.task ? ` · <span class="lzs-muted">Aufgabe</span> ${esc(M.task)}` : ''}</span>
+    <span class="lzs-lm-line${stag ? ' is-warn' : ''}" data-slot="lm-stag"><span class="lzs-muted">Lernstillstand</span> ${stag ? `${esc(stag.label)}${stag.cause ? ` – ${esc(stag.cause)}` : ''}` : 'keiner erkannt'}</span>
+  </div>`;
 }
 
 function sparkline(vals) {

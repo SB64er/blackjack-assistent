@@ -34,11 +34,12 @@ export const JOBS = {
   'table.run': (p) => runRounds(p),
 
   /** Phase 6: Situation unabhängig prüfen – je Aktion eigene Startwerte, erste Entscheidung vorgegeben. */
-  'learning.verify': ({ rules, cell, actions, beliefs, cells, rounds, seed }) => {
+  // Phase 10: comps = vorgegebene Startkarten (z. B. nur Drei-Karten-Hände für "ab drei Karten").
+  'learning.verify': ({ rules, cell, actions, beliefs, cells, rounds, seed, comps = null }) => {
     const [state, up] = cell.split(':');
     const out = {};
     actions.forEach((a, i) => {
-      const r = runRounds({ rules, rngState: (seed + i * 7919) >>> 0, policySpec: { kind: 'greedy', cells, beliefs }, rounds, bet: 1, scenarios: [{ state, up }], firstAction: { [cell]: a }, keepRounds: false, cellStats: true });
+      const r = runRounds({ rules, rngState: (seed + i * 7919) >>> 0, policySpec: { kind: 'greedy', cells, beliefs }, rounds, bet: 1, scenarios: [{ state, up, comps: comps && comps.length ? comps : null }], firstAction: { [cell]: a }, keepRounds: false, cellStats: true });
       const x = r.cells[cell] && r.cells[cell][a];
       if (x) out[a] = x;
     });

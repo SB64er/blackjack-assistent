@@ -8,6 +8,7 @@ import { installCardLearning } from './karten/card-learning.js';
 import { installStudyLearning } from './study/study-learning.js';
 import { installBrain } from './brain/brain.js';
 import { installLearningEngine } from './learning/learning-engine.js';
+import { installAdaptiveLearning } from './learning/adaptive-engine.js';
 import { installAiTable } from './table/ai-table.js';
 import { installStrategyEngine } from './strategy-engine/strategy-engine.js';
 
@@ -16,6 +17,7 @@ export function installYumekoSystem(agent, { doc = globalThis.document, strategy
   installStudyLearning(agent, { doc });
   installBrain(agent);
   installLearningEngine(agent);
+  installAdaptiveLearning(agent);
   installAiTable(agent);
   installStrategyEngine(agent, strategy);
   agent.watchVisibility(doc);

@@ -203,6 +203,28 @@ export function compositionsFor(state) {
   return out;
 }
 
+/**
+ * Startkarten mit genau drei Karten (Kartenwerte) für eine Situation (Phase 10). Damit lässt sich
+ * prüfen, was Yumeko "ab drei Karten" tut (Einschätzung a2), und Situationen, die nie mit zwei
+ * Karten entstehen (Hart 20/21, Soft 21), lassen sich gezielt als Start erzeugen.
+ */
+export function compositions3For(state) {
+  const m = /^([HSP])(\w+)$/.exec(state);
+  if (!m || m[1] === 'P') return [];
+  const out = [];
+  for (let a = 1; a <= 10; a++) for (let b = a; b <= 10; b++) for (let c = b; c <= 10; c++) {
+    const h = handTotal([a, b, c], true);
+    if (h.bust) continue;
+    if (`${h.soft ? 'S' : 'H'}${h.total}` === state) out.push([a, b, c]);
+  }
+  return out;
+}
+
+/** Situationen, die in normalem Spiel nie die erste Entscheidung einer Hand sind (nur nach Ziehen). */
+export function afterHitOnly(state) {
+  return !twoCardPossible(state) && !/^P/.test(state);
+}
+
 // ---------- Beobachtung: nur sichtbare Informationen ----------
 
 /**
@@ -469,27 +491,36 @@ export function makePolicy(spec, rng) {
  * Runden spielen und zusammenfassen. Ergebnis ist speicherbar (für Worker und Fortsetzen).
  * @returns {{ rounds:Array, shoe, rngState, credit, stats, cells, ended:string|null }}
  */
-export function runRounds({ rules, shoe = null, rngState = 1, policySpec, rounds = 1, bet = 10, credit = Infinity, scenarios = null, firstAction = null, keepRounds = true, cellStats = true }) {
+export function runRounds({ rules, shoe = null, rngState = 1, policySpec, rounds = 1, bet = 10, credit = Infinity, scenarios = null, starts = null, startShare = 0, firstAction = null, keepRounds = true, cellStats = true }) {
   const rng = new Rng(rngState);
   const sh = shoe && shoe.cards && shoe.cards.length === rules.decks * 52 ? { ...shoe, cards: shoe.cards.slice() } : newShoe(rules.decks, rng);
   const policy = makePolicy(policySpec, rng);
-  const stats = { rounds: 0, hands: 0, win: 0, loss: 0, bust: 0, push: 0, blackjack: 0, doubles: 0, splits: 0, net: 0, wagered: 0, sum: 0, sumSq: 0, explore: 0, decisions: 0 };
+  const stats = { rounds: 0, hands: 0, win: 0, loss: 0, bust: 0, push: 0, blackjack: 0, doubles: 0, splits: 0, net: 0, wagered: 0, sum: 0, sumSq: 0, explore: 0, decisions: 0, forced: 0 };
   const cells = {};
+  // Phase 10: dieselben Erträge zusätzlich getrennt nach "mit zwei Karten" und "ab drei Karten".
+  // Die Einschätzung a (zwei Karten) und a2 (ab drei Karten) beruhen so auf genau den Händen,
+  // für die sie gelten (vorher vermischt -> dauerhafte Widersprüche bei der Prüfung).
+  const two = {};
+  const multi = {};
+  let skipped = 0;
   const list = [];
   let ended = null;
   let fa = firstAction ? (cell) => firstAction[cell] || null : null;
   for (let i = 0; i < rounds; i++) {
     if (credit < bet - 1e-9) { ended = 'credit'; break; }
     let forced = null;
-    if (scenarios && scenarios.length) {
-      const sc = scenarios[i % scenarios.length];
-      const comps = compositionsFor(sc.state);
-      if (!comps.length) continue;
+    let sc = null;
+    if (scenarios && scenarios.length) sc = scenarios[i % scenarios.length];
+    else if (starts && starts.length && rng.next() < startShare) sc = starts[rng.int(starts.length)];
+    if (sc) {
+      const comps = sc.comps || compositionsFor(sc.state);
+      if (!comps.length) { skipped += 1; continue; }
       const comp = comps[rng.int(comps.length)];
       forced = { player: comp, up: sc.up === 'A' ? 1 : Number(sc.up) };
     }
     const r = playRound({ shoe: sh, rng, rules, policy, bet, credit, forced, firstAction: fa });
-    if (!r) continue;
+    if (!r) { skipped += 1; continue; }
+    if (forced) stats.forced += 1;
     stats.rounds += 1;
     const units = r.net / bet;
     stats.sum += units; stats.sumSq += units * units;
@@ -512,10 +543,14 @@ export function runRounds({ rules, shoe = null, rngState = 1, policySpec, rounds
       const a = c[d.action] || (c[d.action] = [0, 0, 0]);
       // Verdoppeln nur mit zwei Karten; Ziehen/Stehen zählen unabhängig von der Kartenzahl.
       a[0] += 1; a[1] += d.ret; a[2] += d.ret * d.ret;
+      const sep = d.two ? two : multi;
+      const c2 = sep[d.cell] || (sep[d.cell] = {});
+      const b = c2[d.action] || (c2[d.action] = [0, 0, 0]);
+      b[0] += 1; b[1] += d.ret; b[2] += d.ret * d.ret;
     }
     if (keepRounds) list.push(compactRound(r, bet, credit, rets));
   }
-  return { rounds: list, shoe: sh, rngState: rng.state, credit, stats, cells, ended };
+  return { rounds: list, shoe: sh, rngState: rng.state, credit, stats, cells, two, multi, skipped, ended };
 }
 
 /** Speicherbare Kurzform einer Runde (für Erfahrungen und Anzeige). */

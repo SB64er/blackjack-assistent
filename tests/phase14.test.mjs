@@ -428,10 +428,10 @@ test('App: Study-Lernen am selben Agent angemeldet, Version 0.15.0, Offline-Date
   assert.equal((app.match(/getYumeko\(\)/g) || []).length, 1, 'genau eine Yumeko-Instanz');
   const sw = read('sw.js');
   for (const f of ['study-model', 'text-analysis', 'knowledge-extractor', 'study-verifier', 'extractors', 'youtube', 'local-llm', 'study-learning']) assert.ok(sw.includes(`'./js/yumeko-agent/study/${f}.js'`), f);
-  assert.match(sw, /bj-assistent-v0\.15\.2/);
+  assert.match(sw, /bj-assistent-v0\.16\.0/);
   assert.match(sw, /\/vendor\//, 'PDF-Leser wird offline gespeichert');
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.2/);
-  assert.match(read('package.json'), /"version": "0\.15\.2"/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.16\.0/);
+  assert.match(read('package.json'), /"version": "0\.16\.0"/);
   assert.match(read('vendor/pdfjs/LICENSE'), /Apache License/);
   assert.match(read('js/yumeko-agent/worker-jobs.js'), /'study\.analyze'/);
   // keine kostenpflichtigen Dienste / API-Keys

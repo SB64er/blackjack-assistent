@@ -50,5 +50,5 @@ test('AI Table: 1\'000\'000 Runden werden als Ziel übernommen (nicht gekürzt) 
 
 test('Version 0.15.2', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes('bj-assistent-v0.15.2'));
+  assert.ok(sw.includes('bj-assistent-v0.16.0'));
 });

@@ -235,7 +235,7 @@ test('Kamera, Kartenerkennung, Kalibrierung, Anlernen und Blackjack-Logik sind u
 });
 
 test('Version überall gleich (ab 0.15.0)', () => {
-  assert.match(read('sw.js'), /bj-assistent-v0\.15\.2/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.2/);
-  assert.match(read('package.json'), /"version": "0\.15\.2"/);
+  assert.match(read('sw.js'), /bj-assistent-v0\.16\.0/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.16\.0/);
+  assert.match(read('package.json'), /"version": "0\.16\.0"/);
 });
