@@ -32,11 +32,11 @@ const origin = { type: 'system', note: 'Test' };
 
 // ---------- Identität und Initialisierung ----------
 
-test('Identität: Yumeko, AI Agent, Version 1.0.0 (ab Phase 4–9), Blackjack, keine API, 0 CHF', () => {
+test('Identität: Yumeko, AI Agent, Version 1.1.0 (ab Phase 10), Blackjack, keine API, 0 CHF', () => {
   assert.equal(IDENTITY.name, 'Yumeko');
   assert.equal(IDENTITY.type, 'AI Agent');
-  assert.equal(IDENTITY.version, '1.0.0');
-  assert.equal(AGENT_VERSION, '1.0.0');
+  assert.equal(IDENTITY.version, '1.1.0');
+  assert.equal(AGENT_VERSION, '1.1.0');
   assert.equal(IDENTITY.specialization, 'Blackjack');
   assert.equal(IDENTITY.externalApi, null);
   assert.equal(IDENTITY.apiCostsChf, 0);
@@ -450,7 +450,7 @@ test('Lernzentrum: "Yumeko Profil aktivieren" ohne überprüftes Profil gesperrt
 });
 
 test('Version überall gleich (ab 0.15.0)', () => {
-  assert.match(read('sw.js'), /bj-assistent-v0\.15\.2/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.15\.2/);
-  assert.match(read('package.json'), /"version": "0\.15\.2"/);
+  assert.match(read('sw.js'), /bj-assistent-v0\.16\.0/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.16\.0/);
+  assert.match(read('package.json'), /"version": "0\.16\.0"/);
 });

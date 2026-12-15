@@ -68,16 +68,17 @@ export function explored(st, cell, minTry = MIN_TRY) {
  * Überzeugungen aktualisieren (mit Hysterese). Gibt die Änderungen zurück.
  * beliefs[cell] = { a, a2, since, n }  (a: mit zwei Karten, a2: ohne Verdoppeln)
  */
-export function updateBeliefs(cells, beliefs, { minTry = MIN_TRY, at = null, only = null } = {}) {
+export function updateBeliefs(cells, beliefs, { minTry = MIN_TRY, at = null, only = null, two = null, multi = null } = {}) {
   const changes = [];
   for (const cell of only || Object.keys(cells)) {
-    const st = cells[cell];
-    if (!st || !explored(st, cell, minTry)) continue;
+    const pooled = cells[cell];
+    if (!pooled || !explored(pooled, cell, minTry)) continue;
     const sets = actionSets(cell);
     const cur = beliefs[cell] || null;
     const next = cur ? { ...cur } : {};
     let changed = false;
     for (const k of ['a', 'a2']) {
+      const st = beliefSource(cell, k, pooled, two, multi).st;
       const r = rank(st, sets[k]);
       if (!r) continue;
       if (!cur || !cur[k]) { next[k] = r.best; changed = true; continue; }
@@ -92,7 +93,7 @@ export function updateBeliefs(cells, beliefs, { minTry = MIN_TRY, at = null, onl
     }
     if (changed) {
       next.since = at;
-      next.n = sets.a.reduce((s, a) => s + N(st[a]), 0);
+      next.n = sets.a.reduce((s, a) => s + N(pooled[a]), 0);
       if (!cur) changes.push({ cell, kind: 'new', from: null, to: next.a, z: null, diff: null, n: next.n });
       beliefs[cell] = next;
     }
@@ -104,11 +105,15 @@ export function updateBeliefs(cells, beliefs, { minTry = MIN_TRY, at = null, onl
  * Qualität einer einzelnen Entscheidung – unabhängig vom Ergebnis der Hand.
  * 'explore' (bewusste Erkundung) | 'good' | 'error' (andere Aktion nachweislich besser) | 'unclear'
  */
-export function decisionQuality(d, cells) {
+export function decisionQuality(d, cells, { two = null, multi = null } = {}) {
   if (d.explore) return { q: 'explore', note: 'Bewusste Erkundung' };
-  const st = cells[d.cell];
-  if (!st) return { q: 'unclear', note: 'Noch keine Daten' };
+  const pooled = cells[d.cell];
+  if (!pooled) return { q: 'unclear', note: 'Noch keine Daten' };
   const legal = d.legal || ['stand', 'hit'];
+  // Phase 10: Bewertung mit den Daten, die für diese Hand gelten (zwei Karten bzw. ab drei Karten).
+  const src = d.two === true ? two : d.two === false ? multi : null;
+  const sep = src && src[d.cell];
+  const st = sep && legal.every((a) => N(sep[a]) >= MIN_SWITCH) ? sep : pooled;
   const r = rank(st, legal);
   if (!r || !N(st[d.action])) return { q: 'unclear', note: 'Zu wenige Daten' };
   if (r.best === d.action) return { q: 'good', note: 'Nach bisheriger Erfahrung die beste Aktion' };
@@ -117,6 +122,23 @@ export function decisionQuality(d, cells) {
     return { q: 'error', note: `${ACTION_DE[r.best]} ist nachweislich besser (+${c.diff.toFixed(2).replace('.', ',')} je Einsatz, z=${c.z.toFixed(1).replace('.', ',')})`, better: r.best };
   }
   return { q: 'good', note: 'Kein nachweisbar besserer Zug' };
+}
+
+/**
+ * Datengrundlage einer Einschätzung (Phase 10).
+ *  a  (mit zwei Karten): Erträge aus Zwei-Karten-Händen, sobald jede Aktion ≥ MIN_SWITCH Fälle hat.
+ *  a2 (ab drei Karten):  Erträge aus Händen mit drei und mehr Karten, sobald Stehen und Ziehen ≥ MIN_SWITCH haben.
+ *  Situationen, die nie mit zwei Karten entstehen (Hart 20/21, Soft 21): beide aus "ab drei Karten".
+ *  Sonst (zu wenig getrennte Daten, z. B. Altdaten vor Phase 10): alle Erträge gemeinsam.
+ */
+export function beliefSource(cell, k, pooled, two, multi) {
+  const sets = actionSets(cell);
+  const state = cell.split(':')[0];
+  const useMulti = k === 'a2' || !twoCardPossible(state);
+  const sep = useMulti ? (multi && multi[cell]) : (two && two[cell]);
+  const need = useMulti ? sets.a2 : sets.a;
+  if (sep && need.every((a) => N(sep[a]) >= MIN_SWITCH)) return { st: sep, source: useMulti ? 'multi' : 'two' };
+  return { st: pooled || {}, source: 'pooled' };
 }
 
 /** Abdeckung: Anteil der Zellen mit abgeschlossener Erkundung. */

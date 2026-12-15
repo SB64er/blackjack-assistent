@@ -135,7 +135,8 @@ export function formatLearnTime(ms) {
 const OUT_TEXT = { win: 'Win', loss: 'Lose', bust: 'Bust', push: 'Gleichstand' };
 const ACT_LABEL = { stand: 'Stand', hit: 'Hit', double: 'Double', split: 'Split' };
 const ACT_DE = { stand: 'Stehen', hit: 'Ziehen', double: 'Verdoppeln', split: 'Teilen' };
-const MODE_LABEL = { learning: 'Learning', free: 'Free Play', scenario: 'Scenario', test: 'Strategy Test' };
+const MODE_LABEL = { learning: 'Random Learning', auto: 'Auto Learning', targeted: 'Targeted Learning', validation: 'Validation Learning', conflict: 'Conflict Learning', error: 'Error Learning', free: 'Free Play', scenario: 'Scenario', test: 'Strategy Test' };
+const LEARN_STATUS = { learning: 'Lernt', complete: 'Lernauftrag erfüllt', blocked: 'Stillstand – Prüfbedarf', idle: 'Bereit' };
 export const TABLE_SPEEDS = Object.freeze(['1×', '5×', '20×', 'Max']);
 
 function cellText(cell) {
@@ -165,7 +166,8 @@ export function tableState(agent = null) {
     log: [],                                     // [{ ok, text, hand }]
     errors: 0, progress: 0,
     saveToBrain: false,
-    speed: null, mode: null, lastAction: null, learn: null, live: null, loaded: false, open: false
+    speed: null, mode: null, lastAction: null, learn: null, live: null, loaded: false, open: false,
+    monitor: null                                // Phase 10: Learning Monitor (nur echte Werte)
   };
   if (!agent || !agent.ready) return t;
   t.stats = { ...agent.snapshot.results };
@@ -185,6 +187,7 @@ export function tableState(agent = null) {
   t.errors = s.totals.errors;
   t.learn = s.learn;
   t.progress = s.learn ? s.learn.progress : 0;
+  if (s.learn && s.learn.detail) t.monitor = learnMonitor(s.learn, s, agent);
   t.live = s.live;
   const cur = agent.tasks && agent.tasks.current;
   const mine = cur && cur.task.type === 'table.training';
@@ -194,7 +197,7 @@ export function tableState(agent = null) {
   } else t.running = 'stopped';
   const sess = s.session;
   if (sess) {
-    t.hand = { no: sess.rounds, of: sess.target };
+    t.hand = { no: sess.rounds + (sess.checkRounds || 0), of: sess.target };
     t.credit = Math.round(sess.credit).toLocaleString('de-CH');
     t.bet = 10;
     t.bankroll = sess.bankroll || [];
@@ -215,6 +218,29 @@ export function tableState(agent = null) {
   }
   t.log = (s.log || []).map((l) => ({ ok: l.ok, text: l.text, hand: l.hand }));
   return t;
+}
+
+/**
+ * Learning Monitor (Phase 10): kompakte, tatsächliche Werte des Lernauftrags. Grosse Zahlen
+ * werden in der Ansicht mit der kompakten Darstellung (K/Mio/Mrd/Bio) gezeigt.
+ */
+function learnMonitor(L, s, agent) {
+  const d = L.detail;
+  const m = L.monitor || {};
+  const cur = agent.tasks && agent.tasks.current;
+  const running = !!(cur && cur.task.type === 'table.training');
+  let status = running ? 'Lernt' : (LEARN_STATUS[m.status] || 'Bereit');
+  if (L.complete) status = LEARN_STATUS.complete;
+  return {
+    progress: L.progress, complete: !!L.complete,
+    rounds: L.rounds, checkRounds: (s.totals && s.totals.checkRounds) || 0,
+    reachable: d.reachable, explored: d.explored, verified: d.verified,
+    missing: d.missing.length, unverified: d.unverified.length, conflicts: d.conflicts.length,
+    errorsOpen: L.errorsOpen || 0, errorsCorrected: L.errorsCorrected || 0, errorsHistoric: L.errorsHistoric || 0,
+    unreachable: d.unreachable || 0, reviews: m.reviews || 0,
+    mode: m.modeLabel || null, task: running ? (m.task || null) : null, reason: m.reason || null,
+    status, stagnation: m.stagnation ? { label: m.stagnation.label, cause: m.stagnation.cause } : null
+  };
 }
 
 export { ACT_LABEL, MODE_LABEL };

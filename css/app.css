@@ -1571,3 +1571,14 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
 @media (max-width: 759px) {
   .lz-stat-value.num-tap.is-long { font-size: min(18px, 12.5cqi); line-height: 28px; }
 }
+
+/* Phase 10 (0.16.0): Learning Monitor im AI Table – platzsparend unter dem Fortschrittsbalken */
+.lzs-lm { display: flex; flex-direction: column; gap: 3px; }
+.lzs-lm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 8px; font-size: 11px; line-height: 1.25; }
+.lzs-lm-c { display: flex; flex-direction: column; min-width: 0; }
+.lzs-lm-c > .lzs-muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lzs-lm-v { font-weight: 600; color: #F2F4F7; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lzs-lm-line { line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.lzs-lm-line.is-warn { color: #FACC15; }
+.lzs-lm, .lzs-lm .lzs-muted { font-size: 11px; }
+.lzs-lm-line { font-size: 11px; color: #D1D5DB; }
