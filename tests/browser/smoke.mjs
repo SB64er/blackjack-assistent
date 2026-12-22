@@ -69,7 +69,7 @@ try {
     check(`${name}: Kamera-Ansicht ohne Überlauf`, !(await overflow(page)));
     await page.click('[data-nav="haupt"]');
     await page.click('[data-nav="einstellungen"]');
-    check(`${name}: Version 0.16.0 angezeigt`, (await page.textContent('.footnote')).includes('0.16.0'));
+    check(`${name}: Version 0.17.0 angezeigt`, (await page.textContent('.footnote')).includes('0.17.0'));
     check(`${name}: keine JavaScript-Fehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -150,7 +150,7 @@ try {
     check('Service Worker: übernimmt beim ersten Start', controlled);
     const offlineVersion = await page.waitForFunction(() => window.__bj.updates.offlineVersion, null, { timeout: 5000 })
       .then((h) => h.jsonValue()).catch(() => null);
-    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.16.0', String(offlineVersion));
+    check('Service Worker: meldet Offline-Version', offlineVersion === 'bj-assistent-v0.17.0', String(offlineVersion));
     await ctx.setOffline(true);
     await page.reload();
     const ok = await page.waitForSelector('.screen-main', { timeout: 5000 }).then(() => true).catch(() => false);
@@ -583,7 +583,7 @@ try {
     await page.click('.lz-profile');
     await page.waitForSelector('.lz-dialog');
     const facts = await page.$$eval('.lz-facts div', (els) => Object.fromEntries(els.map((e) => [e.querySelector('dt').textContent, e.querySelector('dd').textContent])));
-    const want = { Status: 'Idle', 'Agent-Version': '1.1.0', 'Erlernte Karten': '0', 'Erlernte Spielsituationen': '0', 'Verarbeitete Lernquellen': '0', 'Gespeicherte Erkenntnisse': '0', 'Gespeichertes Wissen': '0', Lernfortschritt: '0 %', Strategieprofile: '0', 'Aktive Strategie': 'keine', 'Profil aktiviert': 'nein' };
+    const want = { Status: 'Idle', 'Agent-Version': '1.2.0', 'Erlernte Karten': '0', 'Erlernte Spielsituationen': '0', 'Verarbeitete Lernquellen': '0', 'Gespeicherte Erkenntnisse': '0', 'Gespeichertes Wissen': '0', Lernfortschritt: '0 %', Strategieprofile: '0', 'Aktive Strategie': 'keine', 'Profil aktiviert': 'nein' };
     const bad = Object.entries(want).filter(([k, v]) => facts[k] !== v);
     check(`${label}: Profil zeigt Anfangswerte`, bad.length === 0, JSON.stringify(bad));
     if (name === 'iPad quer') await shot('lz-profil-werte.png');
@@ -1060,8 +1060,10 @@ try {
       // 0.15.2: Rundenauswahl bis 1'000'000 – per Antippen erreichbar, Wert passt in den Knopf
       const roundsBtn = '[data-lzs="setting"][data-id="rounds"]';
       const roundsSeen = [];
-      for (let i = 0; i < 12 && !/^1.000.000$/.test(roundsSeen[roundsSeen.length - 1] || ''); i++) {
+      for (const v of [250000, 500000, 1000000]) {
         await p2.click(roundsBtn);
+        await p2.click(`.lzs-dialog [data-lzs="field-value"][data-id="${v}"]`);
+        await p2.waitForSelector('.lzs-dialog', { state: 'detached' });
         await p2.waitForTimeout(60);
         roundsSeen.push((await p2.textContent(`${roundsBtn} .lzs-setting-val`)).trim());
       }

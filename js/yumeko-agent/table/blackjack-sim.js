@@ -16,6 +16,8 @@
 // (beides gibt es in der App seit 0.6.0 nicht mehr). Neu gemischt wird nach 75 % des Schuhs.
 // Reine Logik ohne DOM -> läuft im Web Worker, im Hauptthread und in den Tests.
 
+import { decideBet } from './bet-policy.js';
+
 export const RANKS = Object.freeze(['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']);
 export const SUITS = Object.freeze(['♠', '♥', '♦', '♣']);
 export const UPS = Object.freeze(['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A']);
@@ -488,14 +490,15 @@ export function makePolicy(spec, rng) {
 // ---------- Viele Runden (Trainingseinheit / Test) ----------
 
 /**
- * Runden spielen und zusammenfassen. Ergebnis ist speicherbar (für Worker und Fortsetzen).
+ * Runden spielen und zusammenfassen.
+ * betting (Phase 11): Yumeko legt den Einsatz jeder Hand selbst fest (bet-policy.js), sonst gilt bet. Ergebnis ist speicherbar (für Worker und Fortsetzen).
  * @returns {{ rounds:Array, shoe, rngState, credit, stats, cells, ended:string|null }}
  */
-export function runRounds({ rules, shoe = null, rngState = 1, policySpec, rounds = 1, bet = 10, credit = Infinity, scenarios = null, starts = null, startShare = 0, firstAction = null, keepRounds = true, cellStats = true }) {
+export function runRounds({ rules, shoe = null, rngState = 1, policySpec, rounds = 1, bet = 10, credit = Infinity, scenarios = null, starts = null, startShare = 0, firstAction = null, keepRounds = true, cellStats = true, betting = null }) {
   const rng = new Rng(rngState);
   const sh = shoe && shoe.cards && shoe.cards.length === rules.decks * 52 ? { ...shoe, cards: shoe.cards.slice() } : newShoe(rules.decks, rng);
   const policy = makePolicy(policySpec, rng);
-  const stats = { rounds: 0, hands: 0, win: 0, loss: 0, bust: 0, push: 0, blackjack: 0, doubles: 0, splits: 0, net: 0, wagered: 0, sum: 0, sumSq: 0, explore: 0, decisions: 0, forced: 0 };
+  const stats = { rounds: 0, hands: 0, win: 0, loss: 0, bust: 0, push: 0, blackjack: 0, doubles: 0, splits: 0, net: 0, wagered: 0, baseBets: 0, sum: 0, sumSq: 0, explore: 0, decisions: 0, forced: 0 };
   const cells = {};
   // Phase 10: dieselben Erträge zusätzlich getrennt nach "mit zwei Karten" und "ab drei Karten".
   // Die Einschätzung a (zwei Karten) und a2 (ab drei Karten) beruhen so auf genau den Händen,
@@ -507,6 +510,14 @@ export function runRounds({ rules, shoe = null, rngState = 1, policySpec, rounds
   let ended = null;
   let fa = firstAction ? (cell) => firstAction[cell] || null : null;
   for (let i = 0; i < rounds; i++) {
+    let stakeReason = null;
+    if (betting) {
+      const left = betting.roundsLeft == null ? Infinity : betting.roundsLeft - stats.rounds;
+      const d = decideBet(betting, credit, left);
+      if (d.stop) { ended = d.stop; break; }
+      bet = d.bet;
+      stakeReason = d.reason;
+    }
     if (credit < bet - 1e-9) { ended = 'credit'; break; }
     let forced = null;
     let sc = null;
@@ -525,7 +536,12 @@ export function runRounds({ rules, shoe = null, rngState = 1, policySpec, rounds
     const units = r.net / bet;
     stats.sum += units; stats.sumSq += units * units;
     stats.net += r.net;
-    credit += r.net;
+    stats.baseBets += bet;
+    // Abrechnung: alle Einsätze der Runde (inkl. Verdoppeln/Teilen) abziehen, danach auszahlen.
+    const before = credit;
+    const wagered = r.hands.reduce((s, h) => s + h.bet, 0);
+    const payout = r.hands.reduce((s, h) => s + h.bet + h.net, 0);
+    credit = Math.round((credit - wagered + payout) * 100) / 100;
     if (r.playerBlackjack && r.hands[0].outcome === 'win') stats.blackjack += 1;
     for (const h of r.hands) {
       stats.hands += 1;
@@ -548,7 +564,7 @@ export function runRounds({ rules, shoe = null, rngState = 1, policySpec, rounds
       const b = c2[d.action] || (c2[d.action] = [0, 0, 0]);
       b[0] += 1; b[1] += d.ret; b[2] += d.ret * d.ret;
     }
-    if (keepRounds) list.push(compactRound(r, bet, credit, rets));
+    if (keepRounds) list.push({ ...compactRound(r, bet, credit, rets), bet, wagered, payout, creditBefore: before, ...(stakeReason ? { stakeReason } : {}) });
   }
   return { rounds: list, shoe: sh, rngState: rng.state, credit, stats, cells, two, multi, skipped, ended };
 }

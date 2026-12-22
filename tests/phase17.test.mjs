@@ -26,7 +26,7 @@ test('AI Table: Antippen läuft durch alle Stufen und springt nach 1\'000\'000 z
   const seen = [];
   for (let i = 0; i < 4; i++) { assert.equal(await a.aiTable.cycle('rounds'), true); seen.push(a.aiTable.meta.settings.rounds); }
   assert.deepEqual(seen, [250000, 500000, 1000000, 100]);
-  assert.equal(await a.aiTable.setSetting('rounds', 750000), false);
+  assert.equal(await a.aiTable.setSetting('rounds', 750000), true, 'ab 0.17.0 frei einstellbar');
 });
 
 test('AI Table: 1\'000\'000 Runden werden als Ziel übernommen (nicht gekürzt) und laufen in Paketen', async () => {
@@ -50,5 +50,5 @@ test('AI Table: 1\'000\'000 Runden werden als Ziel übernommen (nicht gekürzt) 
 
 test('Version 0.15.2', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes('bj-assistent-v0.16.0'));
+  assert.ok(sw.includes('bj-assistent-v0.17.0'));
 });

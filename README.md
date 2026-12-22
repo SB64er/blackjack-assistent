@@ -584,6 +584,25 @@ bestehenden Brain (IndexedDB `bjassist-yumeko`, Agent Core aus Phase 1). Agent-V
 - Tests: `tests/phase13.test.mjs` (unabhängige Sollwerte, u. a. veröffentlichte Dealer-Tabelle), Browser-Test Abschnitt 18.
 - Sicherung vor Phase 2: Branch `sicherung/v0.12.0` und ZIP im Projektordner `sicherung/`.
 
+## Version 0.17.0 – Yumeko Phase 11: Survival, Mission, freie Einsätze (Agent-Version 1.2.0)
+
+- **Rundenanzahl** frei eingebbar (1 bis 1 Mrd) oder „Unbegrenzt“ (bis Stop oder bis das Sim-Geld aufgebraucht ist).
+  Die Statuszeile zeigt gespielte und verbleibende Runden.
+- **Einsatz** frei eingebbar (ganze Zahl ab 1, höchstens das Startkapital). Double und Split nur, wenn das Guthaben
+  reicht. Jede Runde wird mit einem zweiten Rechenweg nachgeprüft (Einsatz, Auszahlung, Kontostand).
+- **Geldentwicklung**: rot unter, grün über, neutral auf Höhe des Startkapitals (Linie, Betrag, Credit).
+- **Survival** und **Mission** (`js/yumeko-agent/table/bet-policy.js`): Yumeko bestimmt den Einsatz jeder Hand aus
+  Guthaben, Ziel, verbleibenden Runden und ihrem Erfahrungs-Erwartungswert (Mindesteinsatz 10 Sim-Geld).
+  Survival: höchster Einsatz, der nach ihrer Schätzung 1000 Runden mit 99 % Sicherheit übersteht. Mission: kleinster
+  Einsatz mit mindestens 95 % der besten geschätzten Zielchance.
+- **Auswertung** (`table/session-report.js`): Knopf neben dem Tempo, für die laufende und die letzte Einheit.
+- **Brain**: Erfahrungen und Lernzähler tragen ihren Trainingsmodus. Einzelne Simulationen sind als zufälliges Ergebnis
+  gekennzeichnet und nie „Verified“; Quoten gelten erst ab 30 gleichen Simulationen als Beobachtung.
+- Behoben: Eine Pause genau während der Zwischenauswertung konnte Runden doppelt zählen; der Kapitalverlauf war bei
+  langen Einheiten zeitlich verzerrt.
+- Nur Sim-Geld, keine Verbindung zum Echtgeld-Bereich, keine API. Bestehende Lerndaten bleiben unverändert.
+- Tests: `tests/phase19.test.mjs`, `tests/browser/table.mjs`. Sicherung: Branch `sicherung/v0.16.0` und ZIP.
+
 ## Version 0.15.2 – AI Table bis 1'000'000 Runden
 
 - Die Auswahl „Anzahl Runden“ im AI Table hat neu zusätzlich 250'000, 500'000 und 1'000'000 (bisherige Stufen 100 bis 100'000 bleiben). Antippen läuft wie bisher durch alle Stufen.

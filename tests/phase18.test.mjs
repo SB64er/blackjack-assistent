@@ -337,10 +337,10 @@ test('Unterbrochene adaptive Lernaufgabe wird nach Neustart fortgesetzt', async 
   assert.ok(sess.rounds + sess.checkRounds >= 5000);
 });
 
-test('Version 0.16.0, Agent 1.1.0; neue Dateien offline; keine API', () => {
-  assert.match(read('sw.js'), /bj-assistent-v0\.16\.0/);
-  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.16\.0/);
-  assert.match(read('js/yumeko-agent/identity.js'), /AGENT_VERSION = '1\.1\.0'/);
+test('Version 0.17.0, Agent 1.2.0; neue Dateien offline; keine API', () => {
+  assert.match(read('sw.js'), /bj-assistent-v0\.17\.0/);
+  assert.match(read('js/core/version.js'), /APP_VERSION = '0\.17\.0/);
+  assert.match(read('js/yumeko-agent/identity.js'), /AGENT_VERSION = '1\.2\.0'/);
   for (const f of ['learning/adaptive-engine.js', 'learning/progress.js', 'table/reachability.js']) {
     assert.ok(read('sw.js').includes(`'./js/yumeko-agent/${f}'`), f);
     assert.doesNotMatch(read(`js/yumeko-agent/${f}`), /fetch\(|XMLHttpRequest|api[_-]?key/i);

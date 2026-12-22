@@ -1,1 +1,1 @@
-export const APP_VERSION = '0.16.0 (Yumeko Adaptive Learning)';
+export const APP_VERSION = '0.17.0 (Survival und Mission)';

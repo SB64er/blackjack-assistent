@@ -2,7 +2,7 @@
 // Fest im Code, nicht im Gedächtnis: Die Identität ist kein erlerntes Wissen.
 // AGENT_VERSION wird bei jeder Weiterentwicklung von Yumeko erhöht (unabhängig von der App-Version).
 
-export const AGENT_VERSION = '1.1.0'; // 0.0.1 = Phase 1 (Agent Core), 0.2.0 = Phase 2 (Kartenlernen), 0.3.0 = Phase 3 (Study-Lernen), 1.0.0 = Phasen 4–9 (Brain, AI Table, Learning/Strategy Engine, Profile), 1.1.0 = Phase 10 (Adaptive Learning)
+export const AGENT_VERSION = '1.2.0'; // 0.0.1 = Phase 1 (Agent Core), 0.2.0 = Phase 2 (Kartenlernen), 0.3.0 = Phase 3 (Study-Lernen), 1.0.0 = Phasen 4–9 (Brain, AI Table, Learning/Strategy Engine, Profile), 1.1.0 = Phase 10 (Adaptive Learning), 1.2.0 = Phase 11 (Survival, Mission)
 
 export const IDENTITY = Object.freeze({
   name: 'Yumeko',
