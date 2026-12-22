@@ -9,6 +9,8 @@
 //   learning – Yumeko lernt (erkundet unbekannte Situationen, Exploring Starts)
 //   free     – Free Play: spielt mit ihrem aktuellen Wissen bzw. dem aktivierten Strategieprofil
 //   scenario – Scenario Training: gezielt Wissenslücken und unsichere Situationen
+//   survival – Phase 11: Yumeko setzt selbst und spielt, bis kein Mindesteinsatz mehr möglich ist
+//   mission  – Phase 11: Yumeko setzt selbst und versucht, ein Zielkapital im Rundenlimit zu erreichen
 //   test     – Strategy Test: prüft ein Strategieprofil mit eigenen Startwerten; diese Daten sind
 //              Testdaten und fliessen NICHT in das Lernen ein (Trennung Training/Test).
 //
@@ -20,6 +22,8 @@ import { TASK_STATUS } from '../task-manager.js';
 import { LOG_TYPES } from '../activity-log.js';
 import { tableRules, rulesKey, RULE_PRESETS, seedFrom, cellLabel, ACTION_DE } from './blackjack-sim.js';
 import { checkRound } from './round-check.js';
+import { AUTO_MIN_BET, autoStop, knowledgeEdge } from './bet-policy.js';
+import { END_REASONS, sessionReport, wilson } from './session-report.js';
 import { reachabilityAll } from './reachability.js';
 import { LEARN_MODES, CYCLE_ROUNDS, START_SHARE, STALL_LIMIT, STAGNATION_TYPES } from '../learning/adaptive-engine.js';
 
@@ -35,26 +39,36 @@ export const MODES = Object.freeze({
   error: { label: LEARN_MODES.error.label, text: LEARN_MODES.error.text },
   free: { label: 'Free Play', text: 'Yumeko spielt mit ihrem Wissen bzw. dem aktivierten Strategieprofil.' },
   scenario: { label: 'Scenario', text: 'Gezieltes Training von Wissenslücken und unsicheren Situationen.' },
+  survival: { label: 'Survival', text: 'Yumeko bestimmt ihre Einsätze selbst und spielt, bis ihr Sim-Geld aufgebraucht ist.' },
+  mission: { label: 'Mission', text: 'Yumeko bestimmt ihre Einsätze selbst und versucht, das Zielkapital im Rundenlimit zu erreichen.' },
   test: { label: 'Strategy Test', text: 'Unabhängiger Test eines Strategieprofils (fliesst nicht ins Lernen ein).' }
 });
 export const SPEEDS = Object.freeze({ '1×': { batch: 1, delay: 1100 }, '5×': { batch: 1, delay: 220 }, '20×': { batch: 4, delay: 160 }, Max: { batch: 500, delay: 0 } });
 export const ROUND_OPTIONS = Object.freeze([100, 500, 1000, 5000, 10000, 50000, 100000, 250000, 500000, 1000000]);
 export const CAPITAL_OPTIONS = Object.freeze([1000, 5000, 10000, 100000, 1000000]);
 export const DECK_OPTIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
-export const BET = 10;                    // Grundeinsatz in Sim-Geld
+export const BET_OPTIONS = Object.freeze([10, 25, 50, 100, 500, 1000]);
+export const BET = 10;                    // voreingestellter Grundeinsatz in Sim-Geld
 export const EXPERIENCE_LIMIT = 2000;     // so viele einzelne Runden bleiben als Erfahrung gespeichert
 export const ANALYZE_EVERY = 2000;
 export const ADAPTIVE_MODES = Object.freeze(['auto', 'targeted', 'validation', 'conflict', 'error']);        // Runden zwischen zwei Auswertungen (Learning Engine)
-export const MAX_ROUNDS_PER_TASK = 1000000;
+export const MAX_ROUNDS_PER_TASK = 1000000000;   // grösste eingebbare Rundenzahl (null = unbegrenzt)
+export const MAX_MONEY = 1e12;            // grösster eingebbarer Sim-Geld-Betrag
+/** Modi, in denen Yumeko ihren Einsatz selbst bestimmt (Phase 11). */
+export const AUTO_BET_MODES = Object.freeze(['survival', 'mission']);
+export const MIN_RUNS = 30;               // so viele gleiche Simulationen, bevor eine Quote als Beobachtung gilt
 const MAX_TICK_MS = 5000;
 const LOG_SIZE = 12;
 const BANKROLL_POINTS = 240;
 
 export const ORIGIN = Object.freeze({ type: 'table', ref: 'yumeko-ai-table', note: 'AI Table' });
 
+const isAuto = (mode) => AUTO_BET_MODES.includes(mode);
+const limitOf = (sess) => (sess.target == null ? Infinity : sess.target);
+
 const defaultMeta = () => ({
   id: META_ID,
-  settings: { rounds: 1000, decks: 6, capital: 100000, preset: RULE_PRESETS[0].id, mode: 'learning', speed: '5×', saveToBrain: true },
+  settings: { rounds: 1000, bet: BET, decks: 6, capital: 100000, target: 200000, preset: RULE_PRESETS[0].id, mode: 'learning', speed: '5×', saveToBrain: true },
   totals: { rounds: 0, hands: 0, win: 0, loss: 0, bust: 0, push: 0, blackjack: 0, net: 0, learnMs: 0, sessions: 0, errors: 0, explore: 0, good: 0, checked: 0, checkFailed: 0, checkRounds: 0 },
   byMode: {},
   session: null,
@@ -145,6 +159,23 @@ export class AiTable extends Emitter {
     return (await this.agent.tasks.open()).find((t) => t.type === TASK_TABLE) || null;
   }
 
+  /** Warum ein Wert nicht gültig ist (null = gültig). rounds: null = unbegrenzt. */
+  settingError(key, value) {
+    const s = this.meta.settings;
+    const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+    if (key === 'rounds') return value === null || int(value, 1, MAX_ROUNDS_PER_TASK) ? null : 'Bitte eine ganze Zahl von 1 bis 1 Mrd eingeben oder „Unbegrenzt“ wählen.';
+    if (key === 'bet') {
+      if (!int(value, 1, MAX_MONEY)) return 'Der Einsatz muss eine ganze Zahl ab 1 sein.';
+      return value > s.capital ? 'Der Einsatz darf nicht höher sein als das Startkapital.' : null;
+    }
+    if (key === 'capital') return int(value, AUTO_MIN_BET, MAX_MONEY) ? null : `Das Startkapital muss eine ganze Zahl von ${AUTO_MIN_BET} bis 1 Bio sein.`;
+    if (key === 'target') {
+      if (!int(value, 1, 2 * MAX_MONEY)) return 'Das Zielkapital muss eine ganze Zahl sein.';
+      return value <= s.capital ? 'Das Zielkapital muss höher sein als das Startkapital.' : null;
+    }
+    return null;
+  }
+
   /** Einstellungen ändern (nur ohne offene Trainingseinheit; Tempo und Brain-Speicherung jederzeit). */
   async setSetting(key, value) {
     const s = this.meta.settings;
@@ -153,10 +184,14 @@ export class AiTable extends Emitter {
     if (key === 'speed' && !this.speeds[value]) return false;
     if (key === 'mode' && !MODES[value]) return false;
     if (key === 'decks' && !DECK_OPTIONS.includes(value)) return false;
-    if (key === 'rounds' && !ROUND_OPTIONS.includes(value)) return false;
-    if (key === 'capital' && !CAPITAL_OPTIONS.includes(value)) return false;
+    if (this.settingError(key, value)) return false;
     if (key === 'preset' && !RULE_PRESETS.some((p) => p.id === value)) return false;
     s[key] = value;
+    // Abhängige Werte gültig halten: Einsatz ≤ Startkapital < Zielkapital
+    if (key === 'capital') {
+      if (s.bet > value) s.bet = value;
+      if (s.target <= value) s.target = value * 2;
+    }
     await this._saveMeta();
     if (key === 'decks' || key === 'preset') await this.refreshLearnStatus();
     this._emit();
@@ -182,8 +217,9 @@ export class AiTable extends Emitter {
     }
     const s = this.meta.settings;
     const mode = s.mode;
-    const input = { mode, rulesKey: this.rulesKey, decks: s.decks, preset: s.preset, rounds: Math.min(s.rounds, MAX_ROUNDS_PER_TASK), capital: s.capital, bet: BET, profileId: null };
-    if (mode === 'test' || mode === 'free') {
+    const input = { mode, rulesKey: this.rulesKey, decks: s.decks, preset: s.preset, rounds: mode === 'survival' ? null : s.rounds, capital: s.capital, bet: isAuto(mode) ? AUTO_MIN_BET : s.bet, goal: mode === 'mission' ? s.target : null, profileId: null };
+    for (const k of ['rounds', 'capital', ...(mode === 'mission' ? ['target'] : []), ...(isAuto(mode) ? [] : ['bet'])]) { const e = this.settingError(k, s[k]); if (e) throw new Error(e); }
+    if (mode === 'test' || mode === 'free' || isAuto(mode)) {
       const p = await this._profileFor(mode);
       if (mode === 'test' && !p) throw new Error('Für diese Tischregeln gibt es noch kein Strategieprofil zum Testen. Yumeko muss zuerst lernen und eine Strategie entwickeln.');
       input.profileId = p ? p.id : null;
@@ -208,7 +244,16 @@ export class AiTable extends Emitter {
   async stop() {
     const open = await this.openTask();
     if (!open) return false;
-    return this.agent.tasks.cancel(open.id);
+    const ok = await this.agent.tasks.cancel(open.id);
+    // Unbegrenzte Einheiten, Survival und Mission enden regulär auch mit Stop -> Ergebnis festhalten.
+    const sess = this.meta.session;
+    const inp = open.input || {};
+    if (ok && sess && sess.taskId === open.id && !sess.endedAt && (isAuto(inp.mode) || inp.rounds === null)) {
+      await this._record(sess, 'stopped', null, inp.mode !== 'test');
+      await this._saveMeta();
+      this._emit();
+    }
+    return ok;
   }
 
   /** Profil für Free Play (aktives, passendes Profil) bzw. Strategy Test (aktiv, sonst neueste Version). */
@@ -240,12 +285,16 @@ export class AiTable extends Emitter {
     const cp = task.checkpoint || {};
     const sess = cp.session || {
       id: `ts-${Date.now().toString(36)}`, mode: inp.mode, rulesKey: rk, rulesLabel: rules.label, profileId: profile ? profile.id : null, profileName: profile ? profile.content.name : null,
-      startedAt: this.agent.now(), target: inp.rounds, capital: inp.capital, credit: inp.capital, rounds: 0, checkRounds: 0,
+      taskId: task.id, startedAt: this.agent.now(), target: inp.rounds, capital: inp.capital, goal: inp.goal ?? null, high: inp.capital, low: inp.capital, betSum: 0, lastBet: null, stride: 1, credit: inp.capital, rounds: 0, checkRounds: 0,
       stats: { hands: 0, win: 0, loss: 0, bust: 0, push: 0, blackjack: 0, net: 0, good: 0, error: 0, explore: 0, unclear: 0 },
       bankroll: [inp.capital], seed: seedFrom(`${training ? 'train' : 'test'}|${rk}|${this.meta.seq}|${task.id}`), learnMs: 0
     };
     if (!cp.session) { this.meta.seq += 1; }
     sess.checkRounds = sess.checkRounds || 0;
+    if (sess.stride == null) { // Einheit aus einer Version vor 0.17.0 fortsetzen
+      const b = sess.bankroll;
+      Object.assign(sess, { taskId: task.id, goal: null, stride: Math.max(1, Math.ceil(sess.rounds / Math.max(1, b.length - 1))), high: Math.max(...b, sess.credit), low: Math.min(...b, sess.credit), betSum: sess.rounds * inp.bet, lastBet: inp.bet });
+    }
     const ctx = {
       inp, rules, rk, le, training, profile, sess,
       shoe: cp.shoe || null,
@@ -260,28 +309,35 @@ export class AiTable extends Emitter {
     let last = this.clock();
     ctx.tick = () => { const t = this.clock(); const d = t - last; last = t; if (d > 0 && d < MAX_TICK_MS) { sess.learnMs += d; this.meta.totals.learnMs += d; } };
     let ended = null;
+    let reason = 'limit';
     try {
       if (ADAPTIVE_MODES.includes(inp.mode)) return await this._runAdaptive(ctx, api);
       if (inp.mode === 'scenario' && !ctx.scenario) {
         ctx.scenario = await le.scenarioTargets(rk);
-        if (ctx.scenario.kind === 'none') { ended = 'Keine Wissenslücken und keine unsicheren Situationen für diese Regeln – nichts zu trainieren.'; return this._end(sess, api, ended, training); }
+        if (ctx.scenario.kind === 'none') { ended = 'Keine Wissenslücken und keine unsicheren Situationen für diese Regeln – nichts zu trainieren.'; return this._end(sess, api, ended, training, 1, 'done'); }
       }
       // Phase 10: Random Learning startet einen kleinen Teil der Runden in Situationen, die sonst nie
       // die erste Entscheidung einer Hand sind (Hart 20/21, Soft 21) – sonst bleiben sie unerkundet.
       const starts = inp.mode === 'learning' ? afterHitStarts(rules) : null;
-      while (sess.rounds < sess.target) {
+      for (;;) {
         if (api.signal.aborted) throw abortError();
-        if (sess.credit < BET) { ended = 'Sim-Geld aufgebraucht.'; break; }
+        // Abbruchbedingungen vor jeder Serie (auch direkt nach dem Fortsetzen): Ziel, Guthaben, Rundenlimit
+        const stop = isAuto(inp.mode) ? autoStop({ target: sess.goal }, sess.credit) : (sess.credit < inp.bet ? 'broke' : null);
+        if (stop && isAuto(inp.mode)) { reason = stop; ended = `${END_REASONS[stop]}.`; break; }
+        if (sess.rounds >= limitOf(sess)) { if (isAuto(inp.mode)) ended = `${END_REASONS.limit}.`; break; }
+        if (stop) { reason = stop; ended = 'Sim-Geld aufgebraucht.'; break; }
         await this._batch(ctx, api, { scenarios: ctx.scenario ? ctx.scenario.cells : null, starts, startShare: START_SHARE });
         if (training && ctx.sinceAnalysis >= ANALYZE_EVERY) {
+          // Stand vor der Auswertung sichern: Eine Pause während der Auswertung darf keine Runde doppelt zählen.
+          await this._store(ctx, api);
           await this._analyze(rk, api);
           ctx.sinceAnalysis = 0;
           if (inp.mode === 'scenario') ctx.scenario = await le.scenarioTargets(rk);
-          if (ctx.scenario && ctx.scenario.kind === 'none') { ended = 'Alle Wissenslücken geschlossen.'; break; }
+          if (ctx.scenario && ctx.scenario.kind === 'none') { ended = 'Alle Wissenslücken geschlossen.'; reason = 'done'; break; }
         }
         await this._checkpoint(ctx, api);
       }
-      return await this._end(sess, api, ended, training, ctx.sinceAnalysis);
+      return await this._end(sess, api, ended, training, ctx.sinceAnalysis, reason);
     } finally {
       ctx.tick();
       this.live = { running: false, step: null };
@@ -294,13 +350,17 @@ export class AiTable extends Emitter {
   async _batch(ctx, api, { scenarios = null, starts = null, startShare = 0, maxRounds = Infinity } = {}) {
     const { inp, rules, rk, le, training, profile, sess } = ctx;
     const sp = this.speeds[this.meta.settings.speed] || this.speeds['5×'];
-    const n = Math.max(1, Math.min(sp.batch, sess.target - sess.rounds, maxRounds));
+    const n = Math.max(1, Math.min(sp.batch, limitOf(sess) - sess.rounds, maxRounds));
     const st = await le.state(rk);
     const policySpec = profile
       ? { kind: 'table', decisions: profile.content.decisions, name: profile.content.name, cells: st.cells, beliefs: st.beliefs }
-      : { kind: inp.mode === 'free' ? 'greedy' : 'learn', cells: st.cells, beliefs: st.beliefs };
+      : { kind: inp.mode === 'free' || isAuto(inp.mode) ? 'greedy' : 'learn', cells: st.cells, beliefs: st.beliefs };
+    const betting = isAuto(inp.mode) ? {
+      kind: inp.mode, min: AUTO_MIN_BET, target: sess.goal, roundsLeft: sess.target == null ? null : sess.target - sess.rounds,
+      edge: knowledgeEdge({ rules, cells: st.cells, two: st.two, beliefs: st.beliefs, decisions: profile ? profile.content.decisions : null })
+    } : null;
     const res = await this.agent.workers.run('table.run', {
-      rules, shoe: ctx.shoe, rngState: ctx.rngState, policySpec, rounds: n, bet: BET, credit: sess.credit,
+      rules, shoe: ctx.shoe, rngState: ctx.rngState, policySpec, rounds: n, bet: inp.bet, betting, credit: sess.credit,
       scenarios: scenarios ? scenarios.map((c) => ({ state: c.split(':')[0], up: c.split(':')[1] })) : null,
       starts: starts && starts.length ? starts.map((c) => ({ state: c.split(':')[0], up: c.split(':')[1] })) : null, startShare,
       keepRounds: true
@@ -315,7 +375,7 @@ export class AiTable extends Emitter {
     if (failed) await api.log.add(LOG_TYPES.ERROR, `AI Table: ${failed} Runde(n) bei der Nachprüfung fehlerhaft – nicht als Erfahrung übernommen.`, { failed });
     // Lernen (nur Training), Entscheidungsqualität bewerten
     let q = { counts: { good: 0, error: 0, explore: 0, unclear: 0 }, changes: 0 };
-    if (training && !failed) q = await le.ingest(rk, res);
+    if (training && !failed) q = await le.ingest(rk, res, { mode: inp.mode });
     else if (!training) {
       for (const r of res.rounds) for (const d of r.decisions) { d.q = d.source === 'profile' ? 'profile' : 'gap'; }
     }
@@ -330,9 +390,16 @@ export class AiTable extends Emitter {
     this.meta.totals.good += q.counts.good || 0;
     const bm = this.meta.byMode[inp.mode] || (this.meta.byMode[inp.mode] = { rounds: 0, hands: 0, net: 0 });
     bm.rounds += res.stats.rounds; bm.hands += res.stats.hands; bm.net += res.stats.net;
-    for (const r of res.rounds) sess.bankroll.push(r.credit);
-    if (sess.bankroll.length > BANKROLL_POINTS) sess.bankroll = thin(sess.bankroll, BANKROLL_POINTS);
+    sess.betSum += res.stats.baseBets;
+    res.rounds.forEach((r, i) => {
+      if (r.credit > sess.high) sess.high = r.credit;
+      if (r.credit < sess.low) sess.low = r.credit;
+      if ((sess.rounds - res.rounds.length + i + 1) % sess.stride === 0) sess.bankroll.push(r.credit);
+    });
+    // Verlauf gleichmässig ausdünnen: jeder zweite Punkt, doppelter Abstand (Zeitachse bleibt korrekt)
+    while (sess.bankroll.length > BANKROLL_POINTS) { sess.bankroll = sess.bankroll.filter((_, i) => i % 2 === 0); sess.stride *= 2; }
     const lastRound = res.rounds[res.rounds.length - 1];
+    if (lastRound) sess.lastBet = lastRound.bet;
     if (lastRound) this.meta.last = { ...lastRound, no: sess.rounds, mode: inp.mode };
     this._log(res.rounds, sess.rounds - res.rounds.length);
     // Erfahrungen im Brain (nur nachgeprüfte Runden)
@@ -342,10 +409,14 @@ export class AiTable extends Emitter {
     return { res, q, failed, rounds: res.stats.rounds, skipped: res.skipped || 0 };
   }
 
+  _store(ctx, api) {
+    return api.checkpoint({ session: ctx.sess, shoe: ctx.shoe, rngState: ctx.rngState, sinceAnalysis: ctx.sinceAnalysis, scenario: ctx.scenario, adaptive: ctx.adaptive });
+  }
+
   async _checkpoint(ctx, api) {
     const { sess } = ctx;
-    await api.checkpoint({ session: sess, shoe: ctx.shoe, rngState: ctx.rngState, sinceAnalysis: ctx.sinceAnalysis, scenario: ctx.scenario, adaptive: ctx.adaptive });
-    await api.progress(Math.min(100, Math.floor((sess.rounds / sess.target) * 100)));
+    await this._store(ctx, api);
+    await api.progress(Math.min(100, Math.floor((sess.rounds / limitOf(sess)) * 100)));
     await this._saveMeta();
     this._emit();
     const sp = this.speeds[this.meta.settings.speed] || this.speeds['5×'];
@@ -368,10 +439,10 @@ export class AiTable extends Emitter {
     let ended = null;
     if (!ctx.adaptive) await ad.beginSession(rk);
     ctx.adaptive = ctx.adaptive || { cycle: 0 };
-    while (sess.rounds + sess.checkRounds < sess.target) {
+    while (sess.rounds + sess.checkRounds < limitOf(sess)) {
       if (api.signal.aborted) throw abortError();
       // Ohne Sim-Geld kann nicht mehr gespielt werden – Prüfungen (ohne Einsatz) laufen weiter.
-      const broke = sess.credit < BET;
+      const broke = sess.credit < inp.bet;
       if (broke && (fixed === 'targeted' || fixed === 'random')) { ended = 'Sim-Geld aufgebraucht.'; break; }
       if (broke) { ast.stalls.targeted = STALL_LIMIT; ast.stalls.random = STALL_LIMIT; }
       // 1.–4. Wissensstand analysieren
@@ -409,9 +480,9 @@ export class AiTable extends Emitter {
         const starts = mode === 'random' ? afterHitStarts(rules) : null;
         let played = 0;
         this.live.step = mode === 'targeted' ? 'Erkundet gezielt' : 'Spielt';
-        while (played < CYCLE_ROUNDS && sess.rounds + sess.checkRounds < sess.target) {
+        while (played < CYCLE_ROUNDS && sess.rounds + sess.checkRounds < limitOf(sess)) {
           if (api.signal.aborted) throw abortError();
-          if (sess.credit < BET) break;
+          if (sess.credit < inp.bet) break;
           const b = await this._batch(ctx, api, { scenarios: mode === 'targeted' ? task.cells : null, starts, startShare: START_SHARE, maxRounds: CYCLE_ROUNDS - played });
           played += b.rounds;
           info.beliefChanges += b.q.changes || 0;
@@ -453,7 +524,8 @@ export class AiTable extends Emitter {
       if (after.complete) { ended = 'Lernauftrag vollständig erfüllt.'; ast.status = 'complete'; ast.mode = null; ast.task = null; ast.reason = ended; await ad.save(rk); break; }
     }
     if (!ended) { ast.status = 'idle'; await ad.save(rk); }
-    return await this._end(sess, api, ended, true, 0);
+    const spent = sess.rounds + sess.checkRounds >= limitOf(sess);
+    return await this._end(sess, api, ended, true, 0, ended ? (/^Sim-Geld/.test(ended) ? 'broke' : 'done') : (spent ? 'limit' : 'done'));
   }
 
   async _analyze(rk, api) {
@@ -470,14 +542,28 @@ export class AiTable extends Emitter {
     }
   }
 
-  async _end(sess, api, ended, training, sinceAnalysis = 1) {
+  async _end(sess, api, ended, training, sinceAnalysis = 1, reason = 'limit') {
     const rk = sess.rulesKey;
     if (training && sinceAnalysis > 0) await this._analyze(rk, api);
+    await this._record(sess, reason, ended, training);
+    await this.refreshLearnStatus();
+    // Selbstständig weiter: neue Einschätzungen unabhängig prüfen lassen, danach ggf. Strategie entwickeln.
+    if (training && this.agent.learningEngine) { try { await this.agent.learningEngine.requestVerify(rk); } catch (err) { console.warn(err); } }
+    if (training && this.agent.strategyEngine) { try { await this.agent.strategyEngine.maybeDevelop(rk); } catch (err) { console.warn(err); } }
+    return { rounds: sess.rounds, credit: sess.credit, note: sess.note };
+  }
+
+  /** Ergebnis einer Einheit festhalten (regulär beendet oder mit Stop). */
+  async _record(sess, reason, ended, training) {
+    const rk = sess.rulesKey;
     sess.endedAt = this.agent.now();
-    sess.note = ended || 'Trainingseinheit abgeschlossen.';
+    sess.endReason = reason;
+    sess.note = ended || (reason === 'stopped' ? 'Manuell beendet.' : 'Trainingseinheit abgeschlossen.');
     this.meta.totals.sessions += 1;
     // Zusammenfassung der Trainingseinheit als Erfahrung (bleibt dauerhaft erhalten)
-    if (this.meta.settings.saveToBrain && sess.rounds > 0) {
+    const auto = isAuto(sess.mode);
+    const rep = sessionReport(sess);
+    if (this.meta.settings.saveToBrain && sess.rounds > 0 && !(await this.agent.memory.get('experience', sess.id))) {
       const s = sess.stats;
       const winrate = s.hands ? Math.round((s.win / s.hands) * 1000) / 10 : 0;
       await this.agent.memory.add('experience', {
@@ -485,21 +571,55 @@ export class AiTable extends Emitter {
         content: {
           kind: 'session', purpose: sess.mode, mode: MODES[sess.mode].label, rulesKey: rk, rulesLabel: sess.rulesLabel, decks: Number(rk[0]), profileId: sess.profileId,
           title: `Trainingseinheit ${MODES[sess.mode].label} · ${sess.rulesLabel}`,
-          text: `${sess.rounds} Runden, ${s.hands} Hände: ${s.win} Wins, ${s.loss} Lose, ${s.bust} Bust, ${s.push} Gleichstand (Gewinnrate ${String(winrate).replace('.', ',')} %). Sim-Geld ${sess.capital} → ${Math.round(sess.credit)}. ${sess.mode === 'test' ? 'Testdaten – nicht ins Lernen übernommen.' : `Entscheidungen: ${s.good} gut, ${s.error} nachweislich schlechter, ${s.explore} bewusste Erkundung.`} ${sess.note}`,
+          text: `${sess.rounds} Runden, ${s.hands} Hände: ${s.win} Wins, ${s.loss} Lose, ${s.bust} Bust, ${s.push} Gleichstand (Gewinnrate ${String(winrate).replace('.', ',')} %). Sim-Geld ${sess.capital} → ${Math.round(sess.credit)}. ${sess.mode === 'test' ? 'Testdaten – nicht ins Lernen übernommen.' : `Entscheidungen: ${s.good} gut, ${s.error} nachweislich schlechter, ${s.explore} bewusste Erkundung.`} ${sess.note}${auto ? ` ${autoText(rep)} Einzelnes, zufälliges Spielergebnis – kein Nachweis einer zuverlässigen Strategie.` : ''}`,
+          nature: 'random-outcome', endReason: reason, outcome: rep.outcome, goal: sess.goal, limit: sess.target, high: sess.high, low: sess.low, avgBet: rep.avgBet, goalProgress: rep.goalProgress, bankroll: auto ? rep.series : undefined,
           stats: s, rounds: sess.rounds, capital: sess.capital, credit: sess.credit, startedAt: sess.startedAt, endedAt: sess.endedAt, learnMs: Math.round(sess.learnMs), training
         },
         origin: { ...ORIGIN },
-        verification: this.meta.totals.checkFailed ? VERIFICATION.UNVERIFIED : VERIFICATION.VERIFIED
+        // Survival/Mission: Die Abrechnung ist nachgerechnet, die Aussagekraft einer einzelnen Simulation aber nicht belegt.
+        verification: auto || this.meta.totals.checkFailed ? VERIFICATION.UNVERIFIED : VERIFICATION.VERIFIED
       }).catch((err) => console.warn('[yumeko] Sitzung nicht gespeichert', err));
+      if (auto) await this._modeInsight(sess, rep).catch((err) => console.warn('[yumeko] Modus-Auswertung nicht gespeichert', err));
     }
     // Teststatistik am Profil (getrennt vom Training)
     if (!training && sess.profileId && this.agent.strategyEngine) await this.agent.strategyEngine.recordTableTest(sess.profileId, sess);
-    await api.log.add(LOG_TYPES.TASK, `AI Table (${MODES[sess.mode].label}, ${sess.rulesLabel}): ${sess.rounds} Runden, Sim-Geld ${sess.capital} → ${Math.round(sess.credit)}. ${sess.note}`);
-    await this.refreshLearnStatus();
-    // Selbstständig weiter: neue Einschätzungen unabhängig prüfen lassen, danach ggf. Strategie entwickeln.
-    if (training && this.agent.learningEngine) { try { await this.agent.learningEngine.requestVerify(rk); } catch (err) { console.warn(err); } }
-    if (training && this.agent.strategyEngine) { try { await this.agent.strategyEngine.maybeDevelop(rk); } catch (err) { console.warn(err); } }
-    return { rounds: sess.rounds, credit: sess.credit, note: sess.note };
+    await this.agent.log.add(LOG_TYPES.TASK, `AI Table (${MODES[sess.mode].label}, ${sess.rulesLabel}): ${sess.rounds} Runden, Sim-Geld ${sess.capital} → ${Math.round(sess.credit)}. ${sess.note}`);
+  }
+
+  /**
+   * Phase 11: Ergebnisse gleicher Survival-/Mission-Simulationen gemeinsam auswerten. Zufall und
+   * Erkenntnis bleiben getrennt: unter MIN_RUNS Simulationen gilt nichts als Beobachtung, darüber
+   * wird die Quote mit 95-%-Bereich genannt. Der Eintrag wird nie automatisch "Verified" und
+   * fliesst nicht in die Strategieentwicklung ein.
+   */
+  async _modeInsight(sess, rep) {
+    const memory = this.agent.memory;
+    const rk = sess.rulesKey;
+    const id = `tl-mode-${sess.mode}-${rk}`;
+    const old = await memory.get('insight', id);
+    const key = [sess.capital, sess.goal ?? '-', sess.target ?? '-'].join('|');
+    const groups = { ...((old && old.content.groups) || {}) };
+    const g = { capital: sess.capital, goal: sess.goal, limit: sess.target, runs: 0, success: 0, aborted: 0, rounds: 0, reasons: {}, ...(groups[key] || {}) };
+    g.reasons = { ...g.reasons, [sess.endReason]: (g.reasons[sess.endReason] || 0) + 1 };
+    if (sess.endReason === 'stopped') g.aborted += 1;
+    else { g.runs += 1; g.rounds += sess.rounds; if (rep.outcome === 'success') g.success += 1; }
+    delete groups[key];
+    groups[key] = g; // zuletzt benutzte Einstellung am Ende
+    for (const k of Object.keys(groups).slice(0, -20)) delete groups[k];
+    const enough = g.runs >= MIN_RUNS;
+    const f = (x) => x.toLocaleString('de-CH');
+    const ci = sess.mode === 'mission' && enough ? wilson(g.success, g.runs).map((x) => Math.round(x * 100)) : null;
+    const facts = sess.mode === 'mission'
+      ? `Ziel ${f(g.goal)} ab ${f(g.capital)} Sim-Geld${g.limit == null ? '' : ` in höchstens ${f(g.limit)} Runden`}: ${g.success} von ${g.runs} Missionen erfolgreich.`
+      : `Start mit ${f(g.capital)} Sim-Geld: ${g.runs} vollständige Simulationen${g.runs ? `, im Mittel ${f(Math.round(g.rounds / g.runs))} Runden` : ''}.`;
+    const content = {
+      kind: 'mode-result', table: true, rulesKey: rk, rulesLabel: sess.rulesLabel, purpose: sess.mode, mode: MODES[sess.mode].label,
+      title: `${MODES[sess.mode].label} · Ergebnisse · ${sess.rulesLabel}`,
+      text: `${facts}${g.aborted ? ` ${g.aborted} manuell beendet (nicht gezählt).` : ''} ${enough ? `Statistische Beobachtung${ci ? ` (Erfolgsquote mit 95 % Sicherheit zwischen ${ci[0]} und ${ci[1]} %)` : ''} – kein Nachweis einer zuverlässigen Strategie.` : `Zufallsergebnisse – für eine Beobachtung braucht es mindestens ${MIN_RUNS} gleiche Simulationen.`}`,
+      nature: enough ? 'observation' : 'random-outcome', groups
+    };
+    if (old) await memory.update('insight', id, { content, verification: enough ? VERIFICATION.UNVERIFIED : VERIFICATION.NEW, history: false });
+    else await memory.add('insight', { id, content, origin: { ...ORIGIN }, verification: VERIFICATION.NEW });
   }
 
   _log(rounds, base) {
@@ -526,13 +646,13 @@ export class AiTable extends Emitter {
       items.push({
         id: `tx-${String(this.meta.expSeq).padStart(10, '0')}`,
         content: {
-          kind: 'hand', purpose: mode, training, session: sess.id, no: base + i + 1, rulesKey: rk, rulesLabel: rules.label, decks: rules.decks,
-          title: `Runde ${base + i + 1}: ${r.hands.map((h) => h.cards.join(' ')).join(' | ')} gegen ${r.upCard}`,
+          kind: 'hand', purpose: mode, mode: MODES[mode].label, nature: 'random-outcome', training, session: sess.id, no: base + i + 1, rulesKey: rk, rulesLabel: rules.label, decks: rules.decks,
+          title: `${isAuto(mode) ? `${MODES[mode].label} · ` : ''}Runde ${base + i + 1}: ${r.hands.map((h) => h.cards.join(' ')).join(' | ')} gegen ${r.upCard}`,
           text: `${first ? `${cellLabel(first.cell)} → ${ACTION_DE[first.action]}` : 'Keine Entscheidung (Blackjack)'} · Ergebnis ${outcome} · ${r.net >= 0 ? '+' : ''}${r.net} Sim-Geld`,
           situation: first ? first.cell : null,
           info: { player: r.hands[0] ? r.hands[0].cards.slice(0, 2) : [], up: r.upCard },
           decisions: r.decisions.map(({ cell, action, legal, explore, source, q, ret, two }) => ({ cell, action, legal, explore, source, q: q || null, ret, two })),
-          dealer: r.dealer, dealerTotal: r.dealerTotal, hands: r.hands, net: r.net, credit: Math.round(r.credit * 100) / 100,
+          dealer: r.dealer, dealerTotal: r.dealerTotal, hands: r.hands, bet: r.bet, wagered: r.wagered, ...(r.stakeReason ? { betReason: r.stakeReason } : {}), net: r.net, credit: Math.round(r.credit * 100) / 100,
           // Bust zählt als eigene Kategorie, nicht zusätzlich als Lose (keine Doppelzählung).
           outcome: r.hands.length === 1 ? r.hands[0].outcome : null,
           analysis: { status: training ? 'analysiert' : 'Testdaten', checked: r.checked !== false }
@@ -583,12 +703,10 @@ function afterHitStarts(rules) {
   return startCache.get(k);
 }
 
-function thin(arr, max) {
-  const step = arr.length / max;
-  const out = [];
-  for (let i = 0; i < max - 1; i++) out.push(arr[Math.floor(i * step)]);
-  out.push(arr[arr.length - 1]);
-  return out;
+function autoText(rep) {
+  const f = (x) => (x == null ? '—' : x.toLocaleString('de-CH'));
+  const goal = rep.goal != null ? ` Ziel ${f(rep.goal)}: ${{ success: 'erreicht', failed: 'nicht erreicht', aborted: 'abgebrochen' }[rep.outcome]} (Zielfortschritt ${rep.goalProgress} %).` : '';
+  return `Höchster Stand ${f(rep.high)}, niedrigster Stand ${f(rep.low)}, durchschnittlicher Einsatz ${f(rep.avgBet)}.${goal}`;
 }
 
 function wait(ms, signal) {

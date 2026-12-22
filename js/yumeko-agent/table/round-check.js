@@ -56,6 +56,22 @@ export function checkRound(round, rules) {
     if (h.doubled && h.cards.length !== 3) errors.push('Verdoppelte Hand hat nicht genau eine Karte mehr erhalten.');
     net += hnet;
   }
+  // Phase 11: Einsätze und Abrechnung (Grundeinsatz, Verdoppeln, Teilen, Kontostand)
+  if (round.bet != null) {
+    if (!(round.bet > 0)) errors.push('Ungültiger Einsatz.');
+    let stake = 0;
+    for (const h of round.hands) {
+      if (h.bet !== (h.doubled ? 2 : 1) * round.bet) errors.push(`Einsatz ${h.bet} passt nicht zum Grundeinsatz ${round.bet}.`);
+      stake += h.bet;
+    }
+    if (stake !== round.wagered) errors.push(`Gesamteinsatz ${round.wagered} statt ${stake}.`);
+    if (Math.abs(stake + net - round.payout) > 0.01) errors.push(`Auszahlung ${round.payout} statt ${stake + net}.`);
+    if (Number.isFinite(round.creditBefore)) {
+      if (stake > round.creditBefore + 0.01) errors.push('Einsatz höher als das verfügbare Sim-Geld.');
+      if (Math.abs(round.creditBefore + net - round.credit) > 0.011) errors.push('Kontostand nach der Runde stimmt nicht.');
+    }
+    if (round.credit < 0) errors.push('Negatives Guthaben.');
+  }
   if (Math.abs(net - round.net) > 1e-9) errors.push(`Rundenergebnis ${round.net} statt ${net}.`);
   return { ok: errors.length === 0, errors };
 }

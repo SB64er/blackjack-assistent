@@ -370,7 +370,7 @@ test('Offline/GitHub Pages: neue Dateien im Offline-Speicher, nur relative Pfade
   for (const f of ['js/risk/bankroll.js', 'js/risk/risk.js', 'js/strategy/decision.js', 'js/strategy/sim-store.js', 'js/views/lab-view.js', 'js/views/risk-view.js']) {
     assert.ok(sw.includes(`'./${f}'`), `${f} im Offline-Speicher`);
   }
-  assert.match(sw, /bj-assistent-v0\.16\.0/);
+  assert.match(sw, /bj-assistent-v0\.17\.0/);
   const files = ['js/risk/bankroll.js', 'js/risk/risk.js', 'js/views/lab-view.js', 'js/views/risk-view.js'];
   for (const f of files) {
     const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');

@@ -106,7 +106,7 @@ export class LearningEngine extends Emitter {
    * Ergebnisse einer gespielten Serie übernehmen (nur Trainingsdaten).
    * Bewertet jede Entscheidung (Qualität) und setzt d.q in den Runden.
    */
-  async ingest(rk, result) {
+  async ingest(rk, result, { mode = null } = {}) {
     const s = await this.state(rk);
     mergeCells(s.cells, result.cells);
     mergeCells(s.two, result.two);
@@ -114,6 +114,12 @@ export class LearningEngine extends Emitter {
     s.rounds += result.stats.rounds;
     s.decisions += result.stats.decisions;
     s.explore += result.stats.explore;
+    // Phase 11: Herkunft der Erfahrungen nach Trainingsmodus (nur Zähler, ändert keine Einschätzung)
+    if (mode) {
+      s.byMode = s.byMode || {};
+      const m = s.byMode[mode] || (s.byMode[mode] = { rounds: 0, decisions: 0 });
+      m.rounds += result.stats.rounds; m.decisions += result.stats.decisions;
+    }
     const changes = updateBeliefs(s.cells, s.beliefs, { at: this.agent.now(), only: Object.keys(result.cells), two: s.two, multi: s.multi });
     const counts = { good: 0, error: 0, explore: 0, unclear: 0 };
     const now = this.agent.now();

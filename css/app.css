@@ -1287,7 +1287,6 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
 .lzs-stat6 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
 .lzs-spark-wrap { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid #22262D; }
 .lzs-spark-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
-.lzs-spark-head b { color: #6EE7B7; }
 .lzs-spark { width: 100%; height: 72px; display: block; }
 .lzs-brain-toggle {
   min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--border-strong); background: transparent; color: var(--muted);
@@ -1507,6 +1506,9 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
 
 /* ===== 0.15.0: Yumeko AI Table, Brain, Profilverwaltung ===== */
 .lzs-settings--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.lzs-settings--6 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lzs-settings--6 .lzs-setting { min-height: 50px; padding: 5px 12px; }
+.lzs-settings--6 .lzs-setting-val { font-size: 14px; white-space: normal; line-height: 1.2; }
 .lzs-settings--5 .lzs-setting { padding: 8px 10px; }
 .lzs-settings--5 .lzs-setting-val { font-size: 14px; white-space: normal; line-height: 1.2; }
 .lzs-setting:disabled { opacity: .55; cursor: default; }
@@ -1552,7 +1554,7 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
 .lz-dev button:disabled { opacity: .5; cursor: default; }
 .lz-note { font-size: 13px; color: var(--text-2); line-height: 1.45; margin: 0; }
 @media (max-width: 900px) {
-  .lzs-settings--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lzs-settings--5, .lzs-settings--6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .lzs-linkbtn { border: 0; background: none; color: #93C5FD; font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
 
@@ -1582,3 +1584,24 @@ ul.ev-list li > b { text-align: right; font-variant-numeric: tabular-nums; flex-
 .lzs-lm-line.is-warn { color: #FACC15; }
 .lzs-lm, .lzs-lm .lzs-muted { font-size: 11px; }
 .lzs-lm-line { font-size: 11px; color: #D1D5DB; }
+
+/* Phase 11 (0.17.0): Eingabe-, Modus- und Auswertungsfenster des AI Table */
+.lzs-dialog { gap: 14px; padding: 22px; }
+.lzs-dialog .lz-dialog-title { font-size: 24px; }
+.lzs-dialog .lzs-chips { flex: none; }
+.lzs-dialog .lzs-chip { min-height: 44px; padding: 0 14px; }
+.lzs-dialog .lzs-chip[aria-pressed="true"] { border-color: #34D399; }
+.lzs-dlg-form { display: flex; gap: 8px; }
+.lzs-dlg-form .lzs-btn { flex-shrink: 0; }
+.lzs-dlg-err { font-size: 13px; line-height: 1.4; color: #FCA5A5; }
+.lzs-dlg-err:empty { display: none; }
+.lzs-dlg-foot .lz-close { width: 100%; min-height: 48px; }
+.lzs-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lzs-mode { min-height: 52px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: 400 14px var(--font); text-align: left; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+.lzs-mode[aria-pressed="true"] { border-color: #34D399; background: rgba(52,211,153,.1); }
+.lzs-dialog .lzs-spark { margin-bottom: 12px; }
+@media (max-width: 759px) { .lzs-modes { grid-template-columns: 1fr; } }
+/* Statuszeile bricht in sich um (gleiche Höhe wie die Knöpfe), statt eine neue Zeile zu öffnen */
+.lzs-ctrl-btns { flex: 1 1 auto; min-width: 0; }
+.lzs-table .lzs-run { flex: 1 1 150px; min-width: 0; line-height: 1.3; }
+.lzs-tempo { flex-wrap: wrap; }

@@ -11,6 +11,9 @@
 //
 // `YUMEKO_READY` bleibt aus Kompatibilität bestehen (immer false). Ob ein Lernbereich bedienbar
 // ist, entscheidet jetzt `areaReady()`: erst wenn ein Lernmodul für den Bereich angemeldet ist.
+import { formatCompact } from '../core/number-format.js';
+import { sessionReport, moneyTone } from '../yumeko-agent/table/session-report.js';
+
 export const YUMEKO_READY = false;
 
 /** Ist der Lernbereich bedienbar? (Phase 1: nie – es gibt noch kein Lernmodul.) */
@@ -135,7 +138,7 @@ export function formatLearnTime(ms) {
 const OUT_TEXT = { win: 'Win', loss: 'Lose', bust: 'Bust', push: 'Gleichstand' };
 const ACT_LABEL = { stand: 'Stand', hit: 'Hit', double: 'Double', split: 'Split' };
 const ACT_DE = { stand: 'Stehen', hit: 'Ziehen', double: 'Verdoppeln', split: 'Teilen' };
-const MODE_LABEL = { learning: 'Random Learning', auto: 'Auto Learning', targeted: 'Targeted Learning', validation: 'Validation Learning', conflict: 'Conflict Learning', error: 'Error Learning', free: 'Free Play', scenario: 'Scenario', test: 'Strategy Test' };
+const MODE_LABEL = { learning: 'Random Learning', auto: 'Auto Learning', targeted: 'Targeted Learning', validation: 'Validation Learning', conflict: 'Conflict Learning', error: 'Error Learning', free: 'Free Play', scenario: 'Scenario', survival: 'Survival', mission: 'Mission', test: 'Strategy Test' };
 const LEARN_STATUS = { learning: 'Lernt', complete: 'Lernauftrag erfüllt', blocked: 'Stillstand – Prüfbedarf', idle: 'Bereit' };
 export const TABLE_SPEEDS = Object.freeze(['1×', '5×', '20×', 'Max']);
 
@@ -146,6 +149,9 @@ function cellText(cell) {
   const st = !m ? s : m[1] === 'P' ? `Paar ${m[2] === 'A' ? 'Asse' : m[2]}` : `${m[1] === 'H' ? 'Hart' : 'Soft'} ${m[2]}`;
   return `${st} gegen ${u === 'A' ? 'Ass' : u}`;
 }
+
+/** Beträge und Rundenzahlen in Knöpfen: bis 7 Stellen genau, darüber kompakt (K, Mio, Mrd, Bio). */
+export const tileNumber = (n) => (Math.abs(n) < 1e7 ? Math.round(n).toLocaleString('de-CH') : formatCompact(n));
 
 /**
  * Zustand des virtuellen Trainingstischs (Sim-Geld, kein Echtgeld). Ab 0.15.0 (Phase 5) vollständig
@@ -159,7 +165,8 @@ export function tableState(agent = null) {
     player: { cards: [], label: null },
     result: null,                                // { tone, text }
     credit: null, bet: null,
-    settings: { hands: null, decks: null, capital: null, rules: null, mode: null },
+    settings: { hands: null, bet: null, decks: null, capital: null, target: null, rules: null, mode: null },
+    report: null, tone: 'flat',                  // Phase 11: Auswertung der Einheit, Farbton gegenüber dem Startkapital
     stats: { hands: 0, win: 0, loss: 0, bust: 0, push: 0 },
     bankroll: [],                                // Verlauf Sim-Geld (aktuelle/letzte Einheit)
     decision: null,                              // { hand, title, reason }
@@ -179,7 +186,7 @@ export function tableState(agent = null) {
   if (!at || !at.loaded) return t;
   const s = at.status();
   t.loaded = true;
-  t.settings = { hands: s.settings.rounds.toLocaleString('de-CH'), decks: s.settings.decks, capital: s.settings.capital.toLocaleString('de-CH'), rules: s.rules.label.replace(/^\d+ Decks? · /, ''), mode: MODE_LABEL[s.settings.mode] };
+  t.settings = { hands: s.settings.rounds == null ? 'Unbegrenzt' : tileNumber(s.settings.rounds), bet: tileNumber(s.settings.bet), decks: s.settings.decks, capital: tileNumber(s.settings.capital), target: tileNumber(s.settings.target), rules: s.rules.label.replace(/^\d+ Decks? · /, ''), mode: MODE_LABEL[s.settings.mode] };
   t.mode = s.settings.mode;
   t.speed = s.settings.speed;
   t.saveToBrain = !!s.settings.saveToBrain;
@@ -198,9 +205,11 @@ export function tableState(agent = null) {
   const sess = s.session;
   if (sess) {
     t.hand = { no: sess.rounds + (sess.checkRounds || 0), of: sess.target };
-    t.credit = Math.round(sess.credit).toLocaleString('de-CH');
-    t.bet = 10;
-    t.bankroll = sess.bankroll || [];
+    t.credit = tileNumber(sess.credit);
+    t.bet = tileNumber(sess.lastBet || 10);
+    t.report = sessionReport(sess);
+    t.bankroll = t.report.series;
+    t.tone = moneyTone(sess.credit, sess.capital);
   }
   const last = s.last;
   if (last) {
